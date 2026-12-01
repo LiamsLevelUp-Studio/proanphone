@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronLeft, Circle, Smartphone, Square, X } from 'lucide-react';
 import {
   DEVICE_FINISHES,
@@ -71,6 +71,7 @@ interface PhoneSimulatorProps {
   onCapturePhoto: (photo: Omit<GalleryPhoto, 'id' | 'ownerId' | 'createdAt'>) => void;
   onTogglePhotoFavorite: (id: string, favorite: boolean) => void;
   onDeletePhoto: (id: string) => void;
+  onSyncPhotos?: () => Promise<void>;
 }
 
 export function PhoneSimulator({
@@ -109,6 +110,7 @@ export function PhoneSimulator({
   onCapturePhoto,
   onTogglePhotoFavorite,
   onDeletePhoto,
+  onSyncPhotos,
 }: PhoneSimulatorProps) {
   const [locked, setLocked] = useState(false);
   const [shadeOpen, setShadeOpen] = useState(false);
@@ -166,33 +168,49 @@ export function PhoneSimulator({
   const network = useRealNetworkStatus(phoneRadioOnline, settings.weatherCity);
   const showSetupWizard = (!profile && !guestMode) || Boolean(profile && !profile.setupComplete);
 
-  const seenPhotoIdsRef = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (!profile) {
-      seenPhotoIdsRef.current = null;
-      return;
-    }
-    if (seenPhotoIdsRef.current === null) {
-      seenPhotoIdsRef.current = new Set(photos.map((p) => p.id));
-      return;
-    }
-    for (const p of photos) {
-      if (!seenPhotoIdsRef.current.has(p.id)) {
-        seenPhotoIdsRef.current.add(p.id);
-        if (p.imageData && p.capturedLabel?.startsWith('Wall:')) {
-          const target =
-            p.capturedLabel === 'Wall:Home'
-              ? 'home'
-              : p.capturedLabel === 'Wall:Lock'
-                ? 'lock'
-                : 'both';
-          updatePrefs({
-            customWallpaperMode: 'photo',
-            ...(target === 'home' || target === 'both' ? { homePhotoUrl: p.imageData } : {}),
-            ...(target === 'lock' || target === 'both' ? { lockPhotoUrl: p.imageData } : {}),
-          });
-        }
+    if (!profile) return;
+    const remoteWallPhotos = photos.filter(
+      (p) => p.ownerId === profile.uid && Boolean(p.imageData) && p.capturedLabel?.startsWith('Wall:')
+    );
+    if (remoteWallPhotos.length === 0) return;
+
+    const storageKey = `aura_applied_walls_${profile.uid}`;
+    let appliedIds: string[] = [];
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) appliedIds = parsed.filter((x) => typeof x === 'string');
       }
+    } catch {
+      appliedIds = [];
+    }
+
+    const appliedSet = new Set(appliedIds);
+    const newestUnapplied = remoteWallPhotos.find((p) => !appliedSet.has(p.id));
+    if (!newestUnapplied || !newestUnapplied.imageData) return;
+
+    const target =
+      newestUnapplied.capturedLabel === 'Wall:Home'
+        ? 'home'
+        : newestUnapplied.capturedLabel === 'Wall:Lock'
+          ? 'lock'
+          : 'both';
+
+    updatePrefs({
+      customWallpaperMode: 'photo',
+      ...(target === 'home' || target === 'both' ? { homePhotoUrl: newestUnapplied.imageData } : {}),
+      ...(target === 'lock' || target === 'both' ? { lockPhotoUrl: newestUnapplied.imageData } : {}),
+    });
+
+    const mergedIds = Array.from(
+      new Set([...appliedIds, ...remoteWallPhotos.map((p) => p.id)])
+    ).slice(-100);
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(mergedIds));
+    } catch {
+      // Ignore storage quota errors
     }
   }, [photos, profile, updatePrefs]);
 
@@ -289,6 +307,7 @@ export function PhoneSimulator({
               })
             }
             onOpenCamera={() => openApp('camera')}
+            onSyncPhotos={onSyncPhotos}
             onSignIn={onSignIn}
           />
         );
@@ -350,6 +369,7 @@ export function PhoneSimulator({
             onRerunSetup={onRerunSetup}
             onOpenApp={openApp}
             onCapturePhoto={onCapturePhoto}
+            onSyncPhotos={onSyncPhotos}
             onSignIn={onSignIn}
             onSignOut={onSignOut}
           />

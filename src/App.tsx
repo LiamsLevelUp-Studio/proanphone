@@ -8,6 +8,7 @@ import {
   createGalleryPhoto,
   createNote,
   ensureUserProfile,
+  fetchUserPhotosFromServer,
   removeAlarm,
   removeCalendarEvent,
   removeContact,
@@ -92,7 +93,20 @@ export default function App() {
       }
       return p;
     });
-    return [...unsyncedLocal, ...mergedRemote];
+    const combined = [...unsyncedLocal, ...mergedRemote];
+    combined.sort((a, b) => {
+      const ta =
+        a.createdAt && typeof (a.createdAt as { toMillis?: () => number }).toMillis === 'function'
+          ? (a.createdAt as { toMillis: () => number }).toMillis()
+          : 0;
+      const tb =
+        b.createdAt && typeof (b.createdAt as { toMillis?: () => number }).toMillis === 'function'
+          ? (b.createdAt as { toMillis: () => number }).toMillis()
+          : 0;
+      if (tb !== ta) return tb - ta;
+      return (b.id || '').localeCompare(a.id || '');
+    });
+    return combined;
   };
 
   useEffect(() => {
@@ -399,6 +413,17 @@ export default function App() {
     }
   };
 
+  const handleSyncPhotosFromServer = async () => {
+    if (!user) return;
+    try {
+      const remoteList = await fetchUserPhotosFromServer(user.uid);
+      remotePhotosRef.current = remoteList;
+      setPhotos(mergePhotoLists(localPhotosRef.current, remoteList));
+    } catch (err) {
+      console.warn('Manual photo sync check failed:', err);
+    }
+  };
+
   if (sendMode) {
     return (
       <ErrorBoundary>
@@ -462,6 +487,7 @@ export default function App() {
           onCapturePhoto={handleCapturePhoto}
           onTogglePhotoFavorite={handleTogglePhotoFav}
           onDeletePhoto={handleDeletePhoto}
+          onSyncPhotos={handleSyncPhotosFromServer}
         />
       </main>
     </ErrorBoundary>

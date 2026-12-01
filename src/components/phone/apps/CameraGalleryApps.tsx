@@ -658,6 +658,7 @@ interface GalleryAppProps {
   onDeletePhoto: (id: string) => void;
   onSetWallpaper?: (imageUrl: string, target: 'home' | 'lock' | 'both') => void;
   onOpenCamera?: () => void;
+  onSyncPhotos?: () => Promise<void>;
   onSignIn?: () => void;
 }
 
@@ -670,6 +671,7 @@ export function GalleryApp({
   onDeletePhoto,
   onSetWallpaper,
   onOpenCamera,
+  onSyncPhotos,
   onSignIn,
 }: GalleryAppProps) {
   const [selected, setSelected] = useState<GalleryPhoto | null>(null);
@@ -991,6 +993,7 @@ export function GalleryApp({
           onSetWallpaper?.(dataUrl, target);
         }}
         onReceiveRemoteWallpaper={onSetWallpaper}
+        onSyncPhotos={onSyncPhotos}
         onSignIn={onSignIn}
       />
     </div>

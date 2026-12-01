@@ -6,6 +6,7 @@ import {
   ImagePlus,
   LogIn,
   QrCode,
+  RefreshCw,
   Smartphone,
   Upload,
   X,
@@ -23,6 +24,7 @@ interface RealPhoneTransferModalProps {
   onClose: () => void;
   onImportPhoto: (dataUrl: string, fileName: string, target: 'both' | 'home' | 'lock') => void;
   onReceiveRemoteWallpaper?: (imageUrl: string, target: 'both' | 'home' | 'lock') => void;
+  onSyncPhotos?: () => Promise<void>;
   onSignIn?: () => void;
 }
 
@@ -36,12 +38,14 @@ export function RealPhoneTransferModal({
   onClose,
   onImportPhoto,
   onReceiveRemoteWallpaper,
+  onSyncPhotos,
   onSignIn,
 }: RealPhoneTransferModalProps) {
   const [tab, setTab] = useState<'device' | 'qr'>('qr');
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [checkingNow, setCheckingNow] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [receivedMsg, setReceivedMsg] = useState<string | null>(null);
   const initialTopPhotoIdRef = useRef<string | null>(null);
@@ -68,6 +72,15 @@ export function RealPhoneTransferModal({
       .then((url) => setQrDataUrl(url))
       .catch(() => setQrDataUrl(null));
   }, [open, tab, shareUrl]);
+
+  useEffect(() => {
+    if (!open || tab !== 'qr' || !isSignedIn || !onSyncPhotos) return;
+    onSyncPhotos();
+    const id = window.setInterval(() => {
+      onSyncPhotos();
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [open, tab, isSignedIn, onSyncPhotos]);
 
   // Detect newly arrived photo while QR modal is open
   useEffect(() => {
@@ -224,14 +237,30 @@ export function RealPhoneTransferModal({
                 ) : (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] text-slate-400">Waiting for photo...</span>
-                    <button
-                      type="button"
-                      onClick={handleCopyLink}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-medium inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                      <span>{copied ? 'Copied' : 'Copy Link'}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {onSyncPhotos && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setCheckingNow(true);
+                            await onSyncPhotos();
+                            setCheckingNow(false);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${checkingNow ? 'animate-spin' : ''}`} />
+                          <span>Check Now</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleCopyLink}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                        <span>{copied ? 'Copied' : 'Copy Link'}</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </>

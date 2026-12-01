@@ -149,8 +149,8 @@ export function useDevicePreferences(profileUid: string | null, osStyle: OsStyle
       if (walls.homePhotoUrl || walls.lockPhotoUrl) {
         setPrefs((prev) => ({
           ...prev,
-          homePhotoUrl: walls.homePhotoUrl || prev.homePhotoUrl,
-          lockPhotoUrl: walls.lockPhotoUrl || prev.lockPhotoUrl,
+          homePhotoUrl: prev.homePhotoUrl || walls.homePhotoUrl,
+          lockPhotoUrl: prev.lockPhotoUrl || walls.lockPhotoUrl,
         }));
       }
     });

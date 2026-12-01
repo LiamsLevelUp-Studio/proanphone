@@ -81,8 +81,13 @@ export function MobilePhotoSender({
         imageData: previewUrl,
       });
       setSentDone(true);
-    } catch {
-      setErrorMsg('Could not send photo. Check your internet connection and try again.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      setErrorMsg(
+        msg.includes('size') || msg.includes('validated')
+          ? 'Photo was too large to sync. Try picking a smaller photo.'
+          : 'Could not send photo. Make sure you are signed into the same Google account and connected to the internet.'
+      );
     } finally {
       setSending(false);
     }

@@ -1,20 +1,27 @@
 function encodeCanvasJpeg(sourceCanvas: HTMLCanvasElement, maxChars: number): string {
+  let current = sourceCanvas;
   let quality = 0.84;
-  let dataUrl = sourceCanvas.toDataURL('image/jpeg', quality);
-  while (dataUrl.length > maxChars && quality > 0.36) {
-    quality -= 0.12;
-    dataUrl = sourceCanvas.toDataURL('image/jpeg', quality);
-  }
-  if (dataUrl.length > maxChars) {
-    const scale = 0.7;
-    const small = document.createElement('canvas');
-    small.width = Math.max(1, Math.round(sourceCanvas.width * scale));
-    small.height = Math.max(1, Math.round(sourceCanvas.height * scale));
-    const sctx = small.getContext('2d');
-    if (sctx) {
-      sctx.drawImage(sourceCanvas, 0, 0, small.width, small.height);
-      dataUrl = small.toDataURL('image/jpeg', 0.72);
+  let dataUrl = current.toDataURL('image/jpeg', quality);
+
+  for (let pass = 0; pass < 6 && dataUrl.length > maxChars; pass++) {
+    while (dataUrl.length > maxChars && quality > 0.36) {
+      quality = Number((quality - 0.14).toFixed(2));
+      dataUrl = current.toDataURL('image/jpeg', quality);
     }
+    if (dataUrl.length <= maxChars) break;
+
+    const scale = 0.72;
+    const nextW = Math.max(120, Math.round(current.width * scale));
+    const nextH = Math.max(120, Math.round(current.height * scale));
+    const smaller = document.createElement('canvas');
+    smaller.width = nextW;
+    smaller.height = nextH;
+    const sctx = smaller.getContext('2d');
+    if (!sctx) break;
+    sctx.drawImage(current, 0, 0, nextW, nextH);
+    current = smaller;
+    quality = 0.76;
+    dataUrl = current.toDataURL('image/jpeg', quality);
   }
   return dataUrl;
 }

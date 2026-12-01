@@ -4,8 +4,8 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocsFromServer,
   onSnapshot,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -14,7 +14,7 @@ import {
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   FACTORY_SETTINGS,
   normalizePhoneSettings,
@@ -484,6 +484,13 @@ export interface SubscriptionCallbacks {
   onPhotos: (photos: GalleryPhoto[]) => void;
 }
 
+function getTimestampMillis(ts: unknown): number {
+  if (ts && typeof (ts as { toMillis?: () => number }).toMillis === 'function') {
+    return (ts as { toMillis: () => number }).toMillis();
+  }
+  return 0;
+}
+
 export function subscribeUserPhoneData(
   uid: string,
   callbacks: SubscriptionCallbacks
@@ -557,40 +564,64 @@ export function subscribeUserPhoneData(
 
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', uid, 'notes'), orderBy('createdAt', 'desc')),
-      (snap) => callbacks.onNotes(snap.docs.map((d) => d.data() as PhoneNote)),
+      query(collection(db, 'users', uid, 'notes'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as PhoneNote);
+        list.sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
+        callbacks.onNotes(list);
+      },
       (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/notes`)
     )
   );
 
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', uid, 'alarms'), orderBy('time', 'asc')),
-      (snap) => callbacks.onAlarms(snap.docs.map((d) => d.data() as PhoneAlarm)),
+      query(collection(db, 'users', uid, 'alarms'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as PhoneAlarm);
+        list.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+        callbacks.onAlarms(list);
+      },
       (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/alarms`)
     )
   );
 
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', uid, 'contacts'), orderBy('name', 'asc')),
-      (snap) => callbacks.onContacts(snap.docs.map((d) => d.data() as PhoneContact)),
+      query(collection(db, 'users', uid, 'contacts'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as PhoneContact);
+        list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        callbacks.onContacts(list);
+      },
       (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/contacts`)
     )
   );
 
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', uid, 'events'), orderBy('date', 'asc')),
-      (snap) => callbacks.onEvents(snap.docs.map((d) => d.data() as CalendarEvent)),
+      query(collection(db, 'users', uid, 'events'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as CalendarEvent);
+        list.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+        callbacks.onEvents(list);
+      },
       (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/events`)
     )
   );
 
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', uid, 'photos'), orderBy('createdAt', 'desc')),
-      (snap) => callbacks.onPhotos(snap.docs.map((d) => d.data() as GalleryPhoto)),
+      query(collection(db, 'users', uid, 'photos'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as GalleryPhoto);
+        list.sort((a, b) => {
+          const diff = getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt);
+          if (diff !== 0) return diff;
+          return (b.id || '').localeCompare(a.id || '');
+        });
+        callbacks.onPhotos(list);
+      },
       (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/photos`)
     )
   );
@@ -600,13 +631,45 @@ export function subscribeUserPhoneData(
   };
 }
 
+export async function fetchUserPhotosFromServer(uid: string): Promise<GalleryPhoto[]> {
+  const path = `users/${uid}/photos`;
+  try {
+    const snap = await getDocsFromServer(
+      query(collection(db, 'users', uid, 'photos'), where('ownerId', '==', uid))
+    );
+    const list = snap.docs.map((d) => d.data() as GalleryPhoto);
+    list.sort((a, b) => {
+      const diff = getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt);
+      if (diff !== 0) return diff;
+      return (b.id || '').localeCompare(a.id || '');
+    });
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export function subscribeThreadMessages(
   threadId: string,
   onMessages: (messages: SmsMessage[]) => void
 ): () => void {
+  const currentUid = auth.currentUser?.uid;
+  const parts = threadId.split('__');
+  const filterField =
+    currentUid && parts.length === 2 ? (parts[0] === currentUid ? 'p1Uid' : 'p2Uid') : null;
+
+  const q =
+    currentUid && filterField
+      ? query(collection(db, 'smsThreads', threadId, 'messages'), where(filterField, '==', currentUid))
+      : query(collection(db, 'smsThreads', threadId, 'messages'));
+
   return onSnapshot(
-    query(collection(db, 'smsThreads', threadId, 'messages'), orderBy('createdAt', 'asc')),
-    (snap) => onMessages(snap.docs.map((d) => d.data() as SmsMessage)),
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as SmsMessage);
+      list.sort((a, b) => getTimestampMillis(a.createdAt) - getTimestampMillis(b.createdAt));
+      onMessages(list);
+    },
     (error) => handleFirestoreError(error, OperationType.LIST, `smsThreads/${threadId}/messages`)
   );
 }
@@ -810,13 +873,19 @@ export async function createGalleryPhoto(
   const id = cleanExplicit || safeId('photo');
   const path = `users/${uid}/photos/${id}`;
   const validScene = ALLOWED_SCENES.has(photo.scene) ? photo.scene : 'camera';
-  const safeImageData =
-    typeof photo.imageData === 'string' &&
-    photo.imageData.length >= 24 &&
-    photo.imageData.length <= 440000 &&
-    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo.imageData)
-      ? photo.imageData
-      : undefined;
+  let safeImageData: string | undefined;
+  if (photo.imageData !== undefined) {
+    if (
+      typeof photo.imageData === 'string' &&
+      photo.imageData.length >= 24 &&
+      photo.imageData.length <= 440000 &&
+      /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo.imageData)
+    ) {
+      safeImageData = photo.imageData;
+    } else {
+      throw new Error('Image could not be validated or exceeded upload size limit.');
+    }
+  }
 
   const payload: Record<string, unknown> = {
     id,

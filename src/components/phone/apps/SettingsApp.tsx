@@ -88,6 +88,7 @@ interface SettingsAppProps {
   onRerunSetup: () => void;
   onOpenApp: (app: AppId) => void;
   onCapturePhoto?: (photo: Omit<GalleryPhoto, 'id' | 'ownerId' | 'createdAt'>) => void;
+  onSyncPhotos?: () => Promise<void>;
   onSignIn: () => void;
   onSignOut: () => void;
 }
@@ -217,6 +218,7 @@ export function SettingsApp({
   onRerunSetup,
   onOpenApp,
   onCapturePhoto,
+  onSyncPhotos,
   onSignIn,
   onSignOut,
 }: SettingsAppProps) {
@@ -2168,6 +2170,7 @@ export function SettingsApp({
           setWallpaperNotice('Received photo from real phone & set as wallpaper!');
           window.setTimeout(() => setWallpaperNotice(null), 2600);
         }}
+        onSyncPhotos={onSyncPhotos}
         onSignIn={onSignIn}
       />
     </div>
