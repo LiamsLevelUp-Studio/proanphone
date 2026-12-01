@@ -130,21 +130,21 @@ export const WALLPAPERS: Record<
     id: 'pixel-abstract',
     name: 'Material Silk',
     subtitle: 'Pixel Studio Series',
-    url: '/src/assets/images/wallpaper_pixel_abstract_1796161102702.jpg',
+    url: './src/assets/images/wallpaper_pixel_abstract_1796161102702.jpg',
     recommendedOs: 'pixel',
   },
   'samsung-prism': {
     id: 'samsung-prism',
     name: 'Titanium Prism',
     subtitle: 'Galaxy Flagship',
-    url: '/src/assets/images/wallpaper_samsung_prism_1796161102872.jpg',
+    url: './src/assets/images/wallpaper_samsung_prism_1796161102872.jpg',
     recommendedOs: 'samsung',
   },
   'alpine-dusk': {
     id: 'alpine-dusk',
     name: 'Alpine Dusk',
     subtitle: 'Editorial Landscape',
-    url: '/src/assets/images/wallpaper_alpine_dusk_1796161103517.jpg',
+    url: './src/assets/images/wallpaper_alpine_dusk_1796161103517.jpg',
     recommendedOs: 'pixel',
   },
 };
@@ -152,27 +152,27 @@ export const WALLPAPERS: Record<
 export const SCENE_IMAGES: Record<GalleryPhoto['scene'], { label: string; url: string }> = {
   city: {
     label: 'Glass Pavilion',
-    url: '/src/assets/images/camera_sample_city_1796161104234.jpg',
+    url: './src/assets/images/camera_sample_city_1796161104234.jpg',
   },
   alpine: {
     label: 'Alpine Horizon',
-    url: '/src/assets/images/wallpaper_alpine_dusk_1796161103517.jpg',
+    url: './src/assets/images/wallpaper_alpine_dusk_1796161103517.jpg',
   },
   prism: {
     label: 'Titanium Waves',
-    url: '/src/assets/images/wallpaper_samsung_prism_1796161102872.jpg',
+    url: './src/assets/images/wallpaper_samsung_prism_1796161102872.jpg',
   },
   pixel: {
     label: 'Frosted Glass',
-    url: '/src/assets/images/wallpaper_pixel_abstract_1796161102702.jpg',
+    url: './src/assets/images/wallpaper_pixel_abstract_1796161102702.jpg',
   },
   studio: {
     label: 'Studio Still Life',
-    url: '/src/assets/images/album_cover_ambient_1796161103439.jpg',
+    url: './src/assets/images/album_cover_ambient_1796161103439.jpg',
   },
 };
 
-export const ALBUM_COVER_URL = '/src/assets/images/album_cover_ambient_1796161103439.jpg';
+export const ALBUM_COVER_URL = './src/assets/images/album_cover_ambient_1796161103439.jpg';
 
 export const DEVICE_FINISHES: Record<
   DeviceFinish,
