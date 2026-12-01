@@ -190,27 +190,37 @@ export function SettingsApp({
             )}
           </div>
 
-          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2 flex items-center justify-between text-[11px]">
-            <span className="text-slate-500 dark:text-slate-400">Real Link</span>
-            <span className="font-mono font-semibold tabular-nums">
-              {settings.airplaneMode
-                ? 'Airplane Mode'
-                : !network?.deviceOnline
-                  ? 'Disconnected'
-                  : [
-                      network?.effectiveType?.toUpperCase(),
-                      network?.downlinkMbps ? `${network.downlinkMbps} Mbps` : null,
-                      settings.wifiEnabled ? 'Wi-Fi' : settings.cellularEnabled && profile ? '5G' : 'Off',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-            </span>
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2 space-y-1 text-[11px]">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500 dark:text-slate-400">Real Network</span>
+              <span className="font-mono font-semibold tabular-nums truncate max-w-[165px]">
+                {settings.airplaneMode
+                  ? 'Airplane Mode'
+                  : !network?.deviceOnline
+                    ? 'Disconnected'
+                    : [
+                        network?.ispName,
+                        network?.effectiveType?.toUpperCase(),
+                        network?.downlinkMbps ? `${network.downlinkMbps} Mbps` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || 'Connected'}
+              </span>
+            </div>
+            {network?.weather?.city && (
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Detected Location</span>
+                <span className="font-medium truncate max-w-[165px]">{network.weather.city}</span>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-xs font-medium">
-              <Wifi className="w-3.5 h-3.5" />
-              Wi-Fi (AuraHome_6E)
+            <span className="flex items-center gap-2 text-xs font-medium min-w-0">
+              <Wifi className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                Wi-Fi{network?.ispName ? ` (${network.ispName})` : ''}
+              </span>
             </span>
             <button
               type="button"

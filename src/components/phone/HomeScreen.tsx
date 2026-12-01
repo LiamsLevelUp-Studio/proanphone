@@ -17,6 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import type { LiveWeatherState } from '../../hooks/useRealNetworkStatus';
 import {
   ACCENT_PALETTES,
   WALLPAPERS,
@@ -30,6 +31,7 @@ interface HomeScreenProps {
   timeLabel: string;
   dateLabel: string;
   alarms: PhoneAlarm[];
+  weather?: LiveWeatherState;
   onOpenApp: (app: AppId) => void;
 }
 
@@ -64,6 +66,7 @@ export function HomeScreen({
   timeLabel,
   dateLabel,
   alarms,
+  weather,
   onOpenApp,
 }: HomeScreenProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -74,6 +77,13 @@ export function HomeScreen({
   const wallpaper = WALLPAPERS[settings.wallpaperId] ?? WALLPAPERS['luma-silk'];
   const accent = ACCENT_PALETTES[settings.accentColor] ?? ACCENT_PALETTES.cobalt;
   const nextAlarm = Array.isArray(alarms) ? alarms.find((a) => a.enabled) : undefined;
+  const displayCity = weather?.city || settings.weatherCity;
+  const liveTemp =
+    weather?.tempC !== null && weather?.tempC !== undefined
+      ? settings.weatherUnit === 'C'
+        ? `${weather.tempC}°`
+        : `${Math.round((weather.tempC * 9) / 5 + 32)}°`
+      : '--°';
   const gridApps = ALL_APPS.filter((a) => !DOCK_IDS.includes(a.id));
   const dockApps = ALL_APPS.filter((a) => DOCK_IDS.includes(a.id));
 
@@ -105,26 +115,32 @@ export function HomeScreen({
             <button
               type="button"
               onClick={() => onOpenApp('weather')}
-              className="text-right cursor-pointer hover:opacity-85 transition-opacity"
+              className="text-right cursor-pointer hover:opacity-85 transition-opacity max-w-[130px]"
             >
               <div className="text-xl font-semibold tabular-nums">
-                {settings.weatherUnit === 'C' ? '19°' : '66°'}
+                {liveTemp}
               </div>
-              <div className="text-[10px] text-white/80">{settings.weatherCity}</div>
+              <div className="text-[10px] text-white/80 truncate">{displayCity}</div>
             </button>
           </div>
         ) : (
-          <div className="px-1 pt-2 pb-1 text-white">
-            <div className="text-sm font-semibold tracking-tight drop-shadow-sm">{dateLabel}</div>
-            <div className="flex items-center gap-2 text-xs text-white/90 mt-1 drop-shadow-sm">
+          <div className="px-1 pt-1.5 pb-1 text-white">
+            <div className="flex items-baseline justify-between gap-2 drop-shadow-sm">
+              <span className="font-display text-3xl font-semibold tracking-tight tabular-nums leading-none">
+                {timeLabel}
+              </span>
+              <span className="text-xs font-medium text-white/90">{dateLabel}</span>
+            </div>
+            <div className="flex items-center gap-2 text-xs text-white/90 mt-1.5 drop-shadow-sm">
               <button
                 type="button"
                 onClick={() => onOpenApp('weather')}
-                className="inline-flex items-center gap-1 hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 hover:underline cursor-pointer min-w-0"
               >
-                <CloudSun className="w-3.5 h-3.5" />
-                <span className="tabular-nums">
-                  {settings.weatherUnit === 'C' ? '19°C' : '66°F'} · {settings.weatherCity}
+                <CloudSun className="w-3.5 h-3.5 shrink-0" />
+                <span className="tabular-nums truncate">
+                  {liveTemp}
+                  {settings.weatherUnit} · {displayCity}
                 </span>
               </button>
               {nextAlarm && (
@@ -133,10 +149,10 @@ export function HomeScreen({
                   <button
                     type="button"
                     onClick={() => onOpenApp('clock')}
-                    className="inline-flex items-center gap-1 hover:underline cursor-pointer tabular-nums"
+                    className="inline-flex items-center gap-1 hover:underline cursor-pointer tabular-nums shrink-0 opacity-85"
                   >
                     <Clock className="w-3 h-3" />
-                    {nextAlarm.time}
+                    <span>Alarm {nextAlarm.time}</span>
                   </button>
                 </>
               )}

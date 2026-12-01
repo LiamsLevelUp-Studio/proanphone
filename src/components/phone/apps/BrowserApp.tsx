@@ -560,8 +560,8 @@ export function BrowserApp({
         ? 'Wi-Fi & Data Off'
         : 'Host Offline'
     : hasWifi
-      ? `Wi-Fi · AuraHome_6E${network.latencyMs ? ` (${network.latencyMs}ms)` : ''}`
-      : `5G · Aura 5G${network.latencyMs ? ` (${network.latencyMs}ms)` : ''}`;
+      ? `Wi-Fi · ${network.wifiDisplayLabel}`
+      : `SIM Data · ${network.wifiDisplayLabel}`;
 
   const renderAddressBar = () => (
     <form

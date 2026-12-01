@@ -119,7 +119,7 @@ export function PhoneSimulator({
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 15000);
+    const id = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -157,7 +157,7 @@ export function PhoneSimulator({
   const hasSim = Boolean(profile?.phoneNumber);
   const phoneRadioOnline =
     !settings.airplaneMode && (settings.wifiEnabled || (settings.cellularEnabled && hasSim));
-  const network = useRealNetworkStatus(phoneRadioOnline);
+  const network = useRealNetworkStatus(phoneRadioOnline, settings.weatherCity);
   const showSetupWizard = (!profile && !guestMode) || Boolean(profile && !profile.setupComplete);
 
   const triggerVolumeStep = (delta: number) => {
@@ -266,7 +266,13 @@ export function PhoneSimulator({
       case 'calculator':
         return <CalculatorApp settings={settings} />;
       case 'weather':
-        return <WeatherApp settings={settings} onUpdateSettings={onUpdateSettings} />;
+        return (
+          <WeatherApp
+            settings={settings}
+            network={network}
+            onUpdateSettings={onUpdateSettings}
+          />
+        );
       case 'calendar':
         return (
           <CalendarApp
@@ -298,6 +304,7 @@ export function PhoneSimulator({
             timeLabel={timeLabel}
             dateLabel={dateLabel}
             alarms={alarms}
+            weather={network.weather}
             onOpenApp={openApp}
           />
         );
@@ -389,6 +396,7 @@ export function PhoneSimulator({
                 settings={settings}
                 timeLabel={timeLabel}
                 dateLabel={dateLabel}
+                weather={network.weather}
                 onUnlock={(target) => {
                   setLocked(false);
                   if (target) onChangeApp(target);

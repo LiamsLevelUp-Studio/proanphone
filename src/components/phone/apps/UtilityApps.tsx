@@ -3,15 +3,18 @@ import {
   CloudRain,
   CloudSun,
   Droplets,
+  MapPin,
   Pause,
   Play,
   Plus,
+  Search,
   SkipBack,
   SkipForward,
   Sun,
   Trash2,
   Wind,
 } from 'lucide-react';
+import type { RealNetworkStatus } from '../../../hooks/useRealNetworkStatus';
 import {
   ACCENT_PALETTES,
   ALBUM_COVER_URL,
@@ -189,56 +192,121 @@ const CITY_WEATHER: Record<
 
 export function WeatherApp({
   settings,
+  network,
   onUpdateSettings,
 }: {
   settings: PhoneSettingsState;
+  network?: RealNetworkStatus;
   onUpdateSettings: (partial: Partial<PhoneSettingsState>) => void;
 }) {
-  const data = CITY_WEATHER[settings.weatherCity] || CITY_WEATHER['San Francisco'];
+  const [cityQuery, setCityQuery] = useState('');
+  const [searchStatus, setSearchStatus] = useState<string | null>(null);
+
+  const live = network?.weather;
+  const fallback = CITY_WEATHER[settings.weatherCity] || CITY_WEATHER['San Francisco'];
+  const tempC = live?.tempC !== null && live?.tempC !== undefined ? live.tempC : fallback.tempC;
+  const condition = live?.tempC !== null && live?.tempC !== undefined ? live.condition : fallback.condition;
+  const humidity = live?.humidity !== null && live?.humidity !== undefined ? live.humidity : fallback.humidity;
+  const windKmh = live?.windKmh !== null && live?.windKmh !== undefined ? live.windKmh : fallback.windKmh;
+  const displayCity = live?.city || settings.weatherCity;
+  const hourly =
+    live?.hourly && live.hourly.length > 0
+      ? live.hourly
+      : fallback.hourly.map((t, i) => ({ timeLabel: `${9 + i * 2}:00`, tempC: t }));
+
   const toUnit = (c: number) => (settings.weatherUnit === 'C' ? c : Math.round((c * 9) / 5 + 32));
   const isDark = settings.darkMode;
 
+  const handleCitySearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cityQuery.trim() || !network) return;
+    setSearchStatus(null);
+    const ok = await network.searchWeatherCity(cityQuery);
+    if (!ok) {
+      setSearchStatus('City not found.');
+    } else {
+      onUpdateSettings({ weatherCity: cityQuery.trim() });
+      setCityQuery('');
+    }
+  };
+
   return (
     <div
-      className={`h-full flex flex-col overflow-y-auto phone-scroll p-4 space-y-4 ${
+      className={`h-full flex flex-col overflow-y-auto phone-scroll p-4 space-y-3.5 ${
         isDark
           ? 'bg-gradient-to-b from-[#0E1726] to-[#0B1018] text-white'
           : 'bg-gradient-to-b from-[#EFF6FF] to-white text-slate-900'
       }`}
     >
-      <div className="flex items-center justify-between">
-        <select
-          value={settings.weatherCity}
-          onChange={(e) => onUpdateSettings({ weatherCity: e.target.value })}
-          aria-label="Select city"
-          className="text-xs font-semibold bg-transparent border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 focus:outline-none cursor-pointer"
-        >
-          {Object.keys(CITY_WEATHER).map((c) => (
-            <option key={c} value={c} className="text-slate-900">
-              {c}
-            </option>
-          ))}
-        </select>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-sm font-semibold truncate">{displayCity}</div>
+          <div className="text-[10px] opacity-65">
+            {live?.source === 'gps'
+              ? 'GPS Live Weather'
+              : live?.source === 'ip'
+                ? 'Local Area Live Weather'
+                : live?.source === 'search'
+                  ? 'Live Forecast'
+                  : 'Weather Forecast'}
+          </div>
+        </div>
 
-        <button
-          type="button"
-          onClick={() =>
-            onUpdateSettings({ weatherUnit: settings.weatherUnit === 'C' ? 'F' : 'C' })
-          }
-          className="px-2.5 py-1 rounded-lg bg-slate-900/10 dark:bg-white/10 font-mono text-xs font-semibold cursor-pointer"
-        >
-          °{settings.weatherUnit}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {network && (
+            <button
+              type="button"
+              onClick={network.useGpsLocation}
+              title="Use exact GPS location"
+              aria-label="Use exact GPS location"
+              className="p-1.5 rounded-lg bg-slate-900/10 dark:bg-white/10 hover:opacity-80 cursor-pointer"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateSettings({ weatherUnit: settings.weatherUnit === 'C' ? 'F' : 'C' })
+            }
+            className="px-2.5 py-1 rounded-lg bg-slate-900/10 dark:bg-white/10 font-mono text-xs font-semibold cursor-pointer"
+          >
+            °{settings.weatherUnit}
+          </button>
+        </div>
       </div>
 
-      <div className="py-3 flex items-center justify-between">
+      <form onSubmit={handleCitySearch} className="flex gap-1.5">
+        <div className="flex-1 flex items-center gap-1.5 px-2.5 h-8 rounded-xl bg-black/5 dark:bg-white/10">
+          <Search className="w-3.5 h-3.5 opacity-60 shrink-0" />
+          <input
+            type="text"
+            value={cityQuery}
+            onChange={(e) => setCityQuery(e.target.value)}
+            placeholder="Search any city..."
+            className="w-full bg-transparent text-xs focus:outline-none"
+          />
+        </div>
+        <button
+          type="submit"
+          className="px-2.5 h-8 rounded-xl bg-blue-600 text-white text-[11px] font-medium cursor-pointer"
+        >
+          Go
+        </button>
+      </form>
+
+      {searchStatus && <div className="text-[11px] text-rose-500">{searchStatus}</div>}
+
+      <div className="py-2 flex items-center justify-between">
         <div>
           <div className="font-display text-5xl font-semibold tabular-nums">
-            {toUnit(data.tempC)}°
+            {toUnit(tempC)}°
           </div>
-          <div className="text-xs font-medium opacity-80 mt-1">{data.condition}</div>
+          <div className="text-xs font-medium opacity-80 mt-1">
+            {live?.loading ? 'Updating live weather...' : condition}
+          </div>
         </div>
-        {data.condition.includes('Shower') ? (
+        {condition.includes('Rain') || condition.includes('Shower') || condition.includes('Drizzle') ? (
           <CloudRain className="w-12 h-12 text-blue-500" />
         ) : (
           <CloudSun className="w-12 h-12 text-amber-500" />
@@ -248,30 +316,34 @@ export function WeatherApp({
       <div className="grid grid-cols-3 gap-2">
         <div className="p-2.5 rounded-2xl bg-black/5 dark:bg-white/8 text-center">
           <Droplets className="w-3.5 h-3.5 mx-auto text-blue-500" />
-          <div className="mt-1 font-mono text-xs font-semibold tabular-nums">{data.humidity}%</div>
+          <div className="mt-1 font-mono text-xs font-semibold tabular-nums">{humidity}%</div>
           <div className="text-[10px] opacity-70">Humidity</div>
         </div>
         <div className="p-2.5 rounded-2xl bg-black/5 dark:bg-white/8 text-center">
           <Wind className="w-3.5 h-3.5 mx-auto text-cyan-500" />
-          <div className="mt-1 font-mono text-xs font-semibold tabular-nums">{data.windKmh} km/h</div>
+          <div className="mt-1 font-mono text-xs font-semibold tabular-nums">{windKmh} km/h</div>
           <div className="text-[10px] opacity-70">Wind</div>
         </div>
         <div className="p-2.5 rounded-2xl bg-black/5 dark:bg-white/8 text-center">
           <Sun className="w-3.5 h-3.5 mx-auto text-amber-500" />
-          <div className="mt-1 font-mono text-xs font-semibold tabular-nums">UV {data.uv}</div>
-          <div className="text-[10px] opacity-70">Index</div>
+          <div className="mt-1 font-mono text-xs font-semibold tabular-nums">
+            {live?.country ? live.country.slice(0, 10) : 'Live'}
+          </div>
+          <div className="text-[10px] opacity-70">Region</div>
         </div>
       </div>
 
       <div className="p-3 rounded-2xl bg-black/5 dark:bg-white/8">
         <div className="text-[11px] font-medium opacity-75 mb-2.5">Hourly Forecast</div>
         <div className="grid grid-cols-6 gap-1 text-center">
-          {data.hourly.map((temp, idx) => (
+          {hourly.map((slot, idx) => (
             <div key={idx} className="space-y-1">
               <div className="text-[10px] font-mono opacity-65 tabular-nums">
-                {9 + idx * 2}:00
+                {slot.timeLabel}
               </div>
-              <div className="text-xs font-mono font-semibold tabular-nums">{toUnit(temp)}°</div>
+              <div className="text-xs font-mono font-semibold tabular-nums">
+                {toUnit(slot.tempC)}°
+              </div>
             </div>
           ))}
         </div>

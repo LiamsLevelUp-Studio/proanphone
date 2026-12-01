@@ -1,17 +1,32 @@
 import { Camera, Fingerprint, Lock, Phone, Unlock } from 'lucide-react';
+import type { LiveWeatherState } from '../../hooks/useRealNetworkStatus';
 import { WALLPAPERS, type AppId, type PhoneSettingsState } from '../../types/phone';
 
 interface LockScreenProps {
   settings: PhoneSettingsState;
   timeLabel: string;
   dateLabel: string;
+  weather?: LiveWeatherState;
   onUnlock: (targetApp?: AppId) => void;
 }
 
-export function LockScreen({ settings, timeLabel, dateLabel, onUnlock }: LockScreenProps) {
+export function LockScreen({
+  settings,
+  timeLabel,
+  dateLabel,
+  weather,
+  onUnlock,
+}: LockScreenProps) {
   const isKore = settings.osStyle === 'kore';
   const wallpaper = WALLPAPERS[settings.wallpaperId] ?? WALLPAPERS['luma-silk'];
   const [hours, minutes] = timeLabel.split(':');
+  const displayCity = weather?.city || settings.weatherCity;
+  const tempLabel =
+    weather?.tempC !== null && weather?.tempC !== undefined
+      ? settings.weatherUnit === 'C'
+        ? `${weather.tempC}°C`
+        : `${Math.round((weather.tempC * 9) / 5 + 32)}°F`
+      : '--';
 
   return (
     <div className="relative w-full h-full flex flex-col justify-between text-white select-none overflow-hidden">
@@ -40,7 +55,7 @@ export function LockScreen({ settings, timeLabel, dateLabel, onUnlock }: LockScr
               <div>{minutes}</div>
             </div>
             <div className="mt-4 text-xs text-white/80">
-              {settings.weatherCity} · Clear · {settings.weatherUnit === 'C' ? '19°C' : '66°F'}
+              {displayCity} · {weather?.condition || 'Live'} · {tempLabel}
             </div>
           </div>
         )}

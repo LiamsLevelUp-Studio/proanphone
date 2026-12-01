@@ -47,11 +47,9 @@ export function QuickSettingsShade({
       label: 'Wi-Fi',
       sub:
         settings.wifiEnabled && !settings.airplaneMode
-          ? network && !network.deviceOnline
-            ? 'No Internet'
-            : network?.latencyMs
-              ? `AuraHome · ${network.latencyMs}ms`
-              : 'AuraHome_6E'
+          ? network
+            ? network.wifiDisplayLabel
+            : 'Connected'
           : 'Off',
       active: settings.wifiEnabled && !settings.airplaneMode && (!network || network.deviceOnline),
       icon: Wifi,
