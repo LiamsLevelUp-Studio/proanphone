@@ -1,0 +1,123 @@
+import type { GalleryPhoto } from '../types/phone';
+
+const DB_NAME = 'auraos_photos_db';
+const DB_VERSION = 1;
+const STORE_NAME = 'photos';
+
+interface StoredPhotoRecord {
+  key: string;
+  scope: string;
+  orderTs: number;
+  photo: GalleryPhoto;
+}
+
+function openPhotoDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      reject(new Error('IndexedDB unavailable'));
+      return;
+    }
+    const req = window.indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        const store = db.createObjectStore(STORE_NAME, { keyPath: 'key' });
+        store.createIndex('scope', 'scope', { unique: false });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('Failed opening IndexedDB'));
+  });
+}
+
+function makeKey(scope: string, photoId: string): string {
+  return `${scope}::${photoId}`;
+}
+
+export async function loadLocalPhotos(scope: string): Promise<GalleryPhoto[]> {
+  try {
+    const db = await openPhotoDb();
+    return await new Promise<GalleryPhoto[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const index = store.index('scope');
+      const req = index.getAll(scope);
+      req.onsuccess = () => {
+        const records = (req.result as StoredPhotoRecord[]) || [];
+        records.sort((a, b) => b.orderTs - a.orderTs);
+        resolve(records.map((r) => r.photo));
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveLocalPhoto(scope: string, photo: GalleryPhoto): Promise<void> {
+  try {
+    const db = await openPhotoDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const record: StoredPhotoRecord = {
+        key: makeKey(scope, photo.id),
+        scope,
+        orderTs: Date.now(),
+        photo,
+      };
+      const req = store.put(record);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Ignore IndexedDB quota/privacy error
+  }
+}
+
+export async function updateLocalPhotoFavorite(
+  scope: string,
+  photoId: string,
+  favorite: boolean
+): Promise<void> {
+  try {
+    const db = await openPhotoDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const key = makeKey(scope, photoId);
+      const getReq = store.get(key);
+      getReq.onsuccess = () => {
+        const existing = getReq.result as StoredPhotoRecord | undefined;
+        if (!existing) {
+          resolve();
+          return;
+        }
+        const putReq = store.put({
+          ...existing,
+          photo: { ...existing.photo, favorite },
+        });
+        putReq.onsuccess = () => resolve();
+        putReq.onerror = () => reject(putReq.error);
+      };
+      getReq.onerror = () => reject(getReq.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function deleteLocalPhoto(scope: string, photoId: string): Promise<void> {
+  try {
+    const db = await openPhotoDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.delete(makeKey(scope, photoId));
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Ignore
+  }
+}

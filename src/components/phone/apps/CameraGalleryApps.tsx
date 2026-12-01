@@ -115,6 +115,27 @@ function playShutterClick(volume: number) {
   }
 }
 
+function encodeBoundedJpeg(sourceCanvas: HTMLCanvasElement, maxChars = 380000): string {
+  let quality = 0.82;
+  let dataUrl = sourceCanvas.toDataURL('image/jpeg', quality);
+  while (dataUrl.length > maxChars && quality > 0.36) {
+    quality -= 0.12;
+    dataUrl = sourceCanvas.toDataURL('image/jpeg', quality);
+  }
+  if (dataUrl.length > maxChars) {
+    const scale = 0.72;
+    const small = document.createElement('canvas');
+    small.width = Math.max(1, Math.round(sourceCanvas.width * scale));
+    small.height = Math.max(1, Math.round(sourceCanvas.height * scale));
+    const sctx = small.getContext('2d');
+    if (sctx) {
+      sctx.drawImage(sourceCanvas, 0, 0, small.width, small.height);
+      dataUrl = small.toDataURL('image/jpeg', 0.72);
+    }
+  }
+  return dataUrl;
+}
+
 async function compressFileToDataUrl(file: File): Promise<string> {
   const objectUrl = URL.createObjectURL(file);
   try {
@@ -137,13 +158,7 @@ async function compressFileToDataUrl(file: File): Promise<string> {
     if (!ctx) throw new Error('Canvas unavailable');
     ctx.drawImage(img, 0, 0, width, height);
 
-    let quality = 0.8;
-    let dataUrl = canvas.toDataURL('image/jpeg', quality);
-    while (dataUrl.length > 235000 && quality > 0.35) {
-      quality -= 0.12;
-      dataUrl = canvas.toDataURL('image/jpeg', quality);
-    }
-    return dataUrl;
+    return encodeBoundedJpeg(canvas);
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
@@ -286,8 +301,13 @@ export function CameraApp({
 
     if (sourceMode === 'live' && streamStatus === 'active' && videoRef.current) {
       const video = videoRef.current;
-      const vw = video.videoWidth || 640;
-      const vh = video.videoHeight || 480;
+      if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+        setStreamErrorMsg('Camera is still warming up. Tap shutter again in a moment.');
+        return;
+      }
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
       const zoom = getZoomFactor(lens);
 
       const cropW = Math.round(vw / zoom);
@@ -315,11 +335,9 @@ export function CameraApp({
         ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, outW, outH);
         ctx.restore();
 
-        let quality = 0.8;
-        let imageData = canvas.toDataURL('image/jpeg', quality);
-        while (imageData.length > 235000 && quality > 0.35) {
-          quality -= 0.12;
-          imageData = canvas.toDataURL('image/jpeg', quality);
+        const imageData = encodeBoundedJpeg(canvas);
+        if (imageData.length < 100) {
+          return;
         }
 
         onCapturePhoto({
@@ -456,6 +474,9 @@ export function CameraApp({
               autoPlay
               playsInline
               muted
+              onLoadedMetadata={() => {
+                videoRef.current?.play().catch(() => {});
+              }}
               className={`w-full h-full object-cover transition-transform duration-300 ${getFilterCssClass(
                 filter
               )}`}

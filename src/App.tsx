@@ -21,6 +21,12 @@ import {
   updateUserProfile,
 } from './services/phoneSync';
 import {
+  deleteLocalPhoto,
+  loadLocalPhotos,
+  saveLocalPhoto,
+  updateLocalPhotoFavorite,
+} from './services/localPhotoStore';
+import {
   FACTORY_SETTINGS,
   GUEST_SAMPLE_ALARMS,
   GUEST_SAMPLE_CONTACTS,
@@ -61,6 +67,22 @@ export default function App() {
   const [photos, setPhotos] = useState<GalleryPhoto[]>(GUEST_SAMPLE_PHOTOS);
 
   const unsubRef = useRef<(() => void) | null>(null);
+  const localPhotosRef = useRef<GalleryPhoto[]>([]);
+  const remotePhotosRef = useRef<GalleryPhoto[]>([]);
+
+  const mergePhotoLists = (localList: GalleryPhoto[], remoteList: GalleryPhoto[]): GalleryPhoto[] => {
+    const remoteIds = new Set(remoteList.map((p) => p.id));
+    const localById = new Map(localList.map((p) => [p.id, p]));
+    const unsyncedLocal = localList.filter((p) => !remoteIds.has(p.id));
+    const mergedRemote = remoteList.map((p) => {
+      const localMatch = localById.get(p.id);
+      if (!p.imageData && localMatch?.imageData) {
+        return { ...p, imageData: localMatch.imageData };
+      }
+      return p;
+    });
+    return [...unsyncedLocal, ...mergedRemote];
+  };
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', settings.darkMode);
@@ -76,6 +98,8 @@ export default function App() {
       setAuthLoading(true);
       setUser(nextUser);
       setAuthError(null);
+      localPhotosRef.current = [];
+      remotePhotosRef.current = [];
 
       if (!nextUser) {
         setProfile(null);
@@ -87,13 +111,21 @@ export default function App() {
         setAlarms(GUEST_SAMPLE_ALARMS);
         setContacts(GUEST_SAMPLE_CONTACTS);
         setEvents(GUEST_SAMPLE_EVENTS);
-        setPhotos(GUEST_SAMPLE_PHOTOS);
+        const guestSaved = await loadLocalPhotos('guest');
+        localPhotosRef.current = guestSaved;
+        setPhotos(guestSaved.length > 0 ? [...guestSaved, ...GUEST_SAMPLE_PHOTOS] : GUEST_SAMPLE_PHOTOS);
         setActiveApp('home');
         setAuthLoading(false);
         return;
       }
 
       setGuestMode(false);
+
+      const savedLocal = await loadLocalPhotos(nextUser.uid);
+      localPhotosRef.current = savedLocal;
+      if (savedLocal.length > 0) {
+        setPhotos(savedLocal);
+      }
 
       try {
         const ensured = await ensureUserProfile(nextUser);
@@ -113,7 +145,10 @@ export default function App() {
           onAlarms: setAlarms,
           onContacts: setContacts,
           onEvents: setEvents,
-          onPhotos: setPhotos,
+          onPhotos: (remoteList) => {
+            remotePhotosRef.current = remoteList;
+            setPhotos(mergePhotoLists(localPhotosRef.current, remoteList));
+          },
         });
       } catch (err) {
         console.error('Failed loading user phone profile:', err);
@@ -287,26 +322,50 @@ export default function App() {
   };
 
   const handleCapturePhoto = (photo: Omit<GalleryPhoto, 'id' | 'ownerId' | 'createdAt'>) => {
+    const scope = user ? user.uid : 'guest';
+    const photoId = `photo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`.replace(
+      /[^a-zA-Z0-9_-]/g,
+      ''
+    );
+    const savedPhoto: GalleryPhoto = {
+      ...photo,
+      id: photoId,
+      ownerId: scope,
+    };
+
+    localPhotosRef.current = [savedPhoto, ...localPhotosRef.current.filter((p) => p.id !== photoId)];
+    setPhotos((prev) => [savedPhoto, ...prev.filter((p) => p.id !== photoId)]);
+    saveLocalPhoto(scope, savedPhoto).catch(() => {});
+
     if (user) {
-      createGalleryPhoto(user.uid, photo).catch(console.error);
-    } else {
-      setPhotos((prev) => [{ ...photo, id: `guest-p-${Date.now()}`, ownerId: 'guest' }, ...prev]);
+      createGalleryPhoto(user.uid, photo, photoId).catch((err) => {
+        console.warn('Cloud photo sync fallback to local storage:', err);
+      });
     }
   };
 
   const handleTogglePhotoFav = (id: string, favorite: boolean) => {
+    const scope = user ? user.uid : 'guest';
+    localPhotosRef.current = localPhotosRef.current.map((p) =>
+      p.id === id ? { ...p, favorite } : p
+    );
+    setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, favorite } : p)));
+    updateLocalPhotoFavorite(scope, id, favorite).catch(() => {});
+
     if (user) {
-      togglePhotoFavorite(user.uid, id, favorite).catch(console.error);
-    } else {
-      setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, favorite } : p)));
+      togglePhotoFavorite(user.uid, id, favorite).catch(() => {});
     }
   };
 
   const handleDeletePhoto = (id: string) => {
+    const scope = user ? user.uid : 'guest';
+    localPhotosRef.current = localPhotosRef.current.filter((p) => p.id !== id);
+    remotePhotosRef.current = remotePhotosRef.current.filter((p) => p.id !== id);
+    setPhotos((prev) => prev.filter((p) => p.id !== id));
+    deleteLocalPhoto(scope, id).catch(() => {});
+
     if (user) {
-      removeGalleryPhoto(user.uid, id).catch(console.error);
-    } else {
-      setPhotos((prev) => prev.filter((p) => p.id !== id));
+      removeGalleryPhoto(user.uid, id).catch(() => {});
     }
   };
 

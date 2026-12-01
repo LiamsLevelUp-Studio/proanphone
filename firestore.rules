@@ -202,8 +202,12 @@ service cloud.firestore {
         && (!('imageData' in data) || (
           data.imageData is string
           && data.imageData.size() >= 24
-          && data.imageData.size() <= 260000
-          && data.imageData.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+          && data.imageData.size() <= 450000
+          && (
+            data.imageData[0:23] == 'data:image/jpeg;base64,'
+            || data.imageData[0:22] == 'data:image/png;base64,'
+            || data.imageData[0:23] == 'data:image/webp;base64,'
+          )
         ))
         && data.createdAt is timestamp;
     }

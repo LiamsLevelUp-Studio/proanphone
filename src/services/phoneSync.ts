@@ -802,15 +802,18 @@ const ALLOWED_SCENES = new Set(['camera', 'upload', 'city', 'alpine', 'prism', '
 
 export async function createGalleryPhoto(
   uid: string,
-  photo: Omit<GalleryPhoto, 'id' | 'ownerId' | 'createdAt'>
-): Promise<void> {
-  const id = safeId('photo');
+  photo: Omit<GalleryPhoto, 'id' | 'ownerId' | 'createdAt'>,
+  explicitId?: string
+): Promise<string> {
+  const cleanExplicit =
+    explicitId && /^[a-zA-Z0-9_-]{1,128}$/.test(explicitId) ? explicitId : null;
+  const id = cleanExplicit || safeId('photo');
   const path = `users/${uid}/photos/${id}`;
   const validScene = ALLOWED_SCENES.has(photo.scene) ? photo.scene : 'camera';
   const safeImageData =
     typeof photo.imageData === 'string' &&
     photo.imageData.length >= 24 &&
-    photo.imageData.length <= 255000 &&
+    photo.imageData.length <= 440000 &&
     /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo.imageData)
       ? photo.imageData
       : undefined;
@@ -836,6 +839,7 @@ export async function createGalleryPhoto(
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
+  return id;
 }
 
 export async function togglePhotoFavorite(
