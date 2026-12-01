@@ -1,0 +1,287 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'bio', 'osStyle', 'deviceFinish',
+          'wallpaperId', 'accentColor', 'darkMode', 'navMode', 'brightness',
+          'volume', 'wifiEnabled', 'bluetoothEnabled', 'cellularEnabled',
+          'dndEnabled', 'airplaneMode', 'flashlightOn', 'autoRotate',
+          'batteryLevel', 'weatherCity', 'weatherUnit', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'bio', 'osStyle', 'deviceFinish',
+          'wallpaperId', 'accentColor', 'darkMode', 'navMode', 'brightness',
+          'volume', 'wifiEnabled', 'bluetoothEnabled', 'cellularEnabled',
+          'dndEnabled', 'airplaneMode', 'flashlightOn', 'autoRotate',
+          'batteryLevel', 'weatherCity', 'weatherUnit', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.bio is string && data.bio.size() <= 240
+        && data.osStyle in ['pixel', 'samsung']
+        && data.deviceFinish in ['obsidian', 'porcelain', 'titanium-blue', 'sage']
+        && data.wallpaperId in ['pixel-abstract', 'samsung-prism', 'alpine-dusk']
+        && data.accentColor in ['sage', 'cobalt', 'amber', 'slate']
+        && data.darkMode is bool
+        && data.navMode in ['gestures', 'buttons']
+        && data.brightness is number && data.brightness >= 10 && data.brightness <= 100
+        && data.volume is number && data.volume >= 0 && data.volume <= 100
+        && data.wifiEnabled is bool
+        && data.bluetoothEnabled is bool
+        && data.cellularEnabled is bool
+        && data.dndEnabled is bool
+        && data.airplaneMode is bool
+        && data.flashlightOn is bool
+        && data.autoRotate is bool
+        && data.batteryLevel is number && data.batteryLevel >= 1 && data.batteryLevel <= 100
+        && data.weatherCity is string && data.weatherCity.size() >= 1 && data.weatherCity.size() <= 60
+        && data.weatherUnit in ['C', 'F']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhoneNote(data, userId, noteId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'body', 'color', 'pinned', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'body', 'color', 'pinned', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == noteId
+        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() <= 120
+        && data.body is string && data.body.size() <= 2000
+        && (data.title.size() > 0 || data.body.size() > 0)
+        && data.color in ['default', 'sage', 'amber', 'cobalt']
+        && data.pinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhoneAlarm(data, userId, alarmId) {
+      return data.keys().hasAll(['id', 'ownerId', 'time', 'label', 'enabled', 'days', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'time', 'label', 'enabled', 'days', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == alarmId
+        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.time is string && data.time.size() == 5 && data.time.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+        && data.label is string && data.label.size() <= 60
+        && data.enabled is bool
+        && data.days is list && data.days.size() <= 7
+        && (data.days.size() == 0 || (data.days[0] is string && data.days[0].size() <= 10))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhoneContact(data, userId, contactId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'phone', 'email', 'favorite', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'phone', 'email', 'favorite', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == contactId
+        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 32
+        && data.email is string && data.email.size() <= 120
+        && data.favorite is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhoneMessage(data, userId, messageId) {
+      return data.keys().hasAll(['id', 'ownerId', 'contactName', 'contactPhone', 'sender', 'text', 'timestampLabel', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'contactName', 'contactPhone', 'sender', 'text', 'timestampLabel', 'createdAt'])
+        && isValidId(data.id) && data.id == messageId
+        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 80
+        && data.contactPhone is string && data.contactPhone.size() >= 1 && data.contactPhone.size() <= 32
+        && data.sender in ['me', 'them']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 500
+        && data.timestampLabel is string && data.timestampLabel.size() >= 1 && data.timestampLabel.size() <= 30
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCalendarEvent(data, userId, eventId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'date', 'time', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'date', 'time', 'createdAt'])
+        && isValidId(data.id) && data.id == eventId
+        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.time is string && data.time.size() >= 1 && data.time.size() <= 20
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGalleryPhoto(data, userId, photoId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'lens', 'filter', 'scene', 'favorite', 'capturedLabel', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'lens', 'filter', 'scene', 'favorite', 'capturedLabel', 'createdAt'])
+        && isValidId(data.id) && data.id == photoId
+        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.lens in ['0.5x', '1x', '3x']
+        && data.filter in ['natural', 'vivid', 'mono', 'warm']
+        && data.scene in ['city', 'alpine', 'prism', 'pixel', 'studio']
+        && data.favorite is bool
+        && data.capturedLabel is string && data.capturedLabel.size() >= 1 && data.capturedLabel.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'bio', 'osStyle', 'deviceFinish',
+          'wallpaperId', 'accentColor', 'darkMode', 'navMode', 'brightness',
+          'volume', 'wifiEnabled', 'bluetoothEnabled', 'cellularEnabled',
+          'dndEnabled', 'airplaneMode', 'flashlightOn', 'autoRotate',
+          'batteryLevel', 'weatherCity', 'weatherUnit', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /notes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(noteId)
+          && isOwner(userId)
+          && isValidPhoneNote(incoming(), userId, noteId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(noteId)
+          && isOwner(userId)
+          && isValidPhoneNote(incoming(), userId, noteId)
+          && parentUserExists(userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'color', 'pinned', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+      }
+
+      match /alarms/{alarmId} {
+        allow get: if isValidId(userId) && isValidId(alarmId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(alarmId)
+          && isOwner(userId)
+          && isValidPhoneAlarm(incoming(), userId, alarmId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(alarmId)
+          && isOwner(userId)
+          && isValidPhoneAlarm(incoming(), userId, alarmId)
+          && parentUserExists(userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['time', 'label', 'enabled', 'days', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(alarmId) && isOwner(userId);
+      }
+
+      match /contacts/{contactId} {
+        allow get: if isValidId(userId) && isValidId(contactId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(contactId)
+          && isOwner(userId)
+          && isValidPhoneContact(incoming(), userId, contactId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(contactId)
+          && isOwner(userId)
+          && isValidPhoneContact(incoming(), userId, contactId)
+          && parentUserExists(userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'favorite', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(contactId) && isOwner(userId);
+      }
+
+      match /messages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(messageId)
+          && isOwner(userId)
+          && isValidPhoneMessage(incoming(), userId, messageId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+      }
+
+      match /events/{eventId} {
+        allow get: if isValidId(userId) && isValidId(eventId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(eventId)
+          && isOwner(userId)
+          && isValidCalendarEvent(incoming(), userId, eventId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(eventId) && isOwner(userId);
+      }
+
+      match /photos/{photoId} {
+        allow get: if isValidId(userId) && isValidId(photoId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(photoId)
+          && isOwner(userId)
+          && isValidGalleryPhoto(incoming(), userId, photoId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(photoId)
+          && isOwner(userId)
+          && isValidGalleryPhoto(incoming(), userId, photoId)
+          && parentUserExists(userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'title']);
+        allow delete: if isValidId(userId) && isValidId(photoId) && isOwner(userId);
+      }
+    }
+  }
+}

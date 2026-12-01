@@ -1,0 +1,6 @@
+{
+  "name": "AuraOS Android Studio",
+  "description": "Interactive Android smartphone experience with Samsung One UI and Google Pixel styles, working phone apps, and persistent user profiles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

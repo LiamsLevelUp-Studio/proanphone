@@ -1,0 +1,445 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's Android phone configuration and profile state",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "osStyle": {
+          "type": "string",
+          "enum": ["pixel", "samsung"]
+        },
+        "deviceFinish": {
+          "type": "string",
+          "enum": ["obsidian", "porcelain", "titanium-blue", "sage"]
+        },
+        "wallpaperId": {
+          "type": "string",
+          "enum": ["pixel-abstract", "samsung-prism", "alpine-dusk"]
+        },
+        "accentColor": {
+          "type": "string",
+          "enum": ["sage", "cobalt", "amber", "slate"]
+        },
+        "darkMode": {
+          "type": "boolean"
+        },
+        "navMode": {
+          "type": "string",
+          "enum": ["gestures", "buttons"]
+        },
+        "brightness": {
+          "type": "number"
+        },
+        "volume": {
+          "type": "number"
+        },
+        "wifiEnabled": {
+          "type": "boolean"
+        },
+        "bluetoothEnabled": {
+          "type": "boolean"
+        },
+        "cellularEnabled": {
+          "type": "boolean"
+        },
+        "dndEnabled": {
+          "type": "boolean"
+        },
+        "airplaneMode": {
+          "type": "boolean"
+        },
+        "flashlightOn": {
+          "type": "boolean"
+        },
+        "autoRotate": {
+          "type": "boolean"
+        },
+        "batteryLevel": {
+          "type": "number"
+        },
+        "weatherCity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "weatherUnit": {
+          "type": "string",
+          "enum": ["C", "F"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "bio",
+        "osStyle",
+        "deviceFinish",
+        "wallpaperId",
+        "accentColor",
+        "darkMode",
+        "navMode",
+        "brightness",
+        "volume",
+        "wifiEnabled",
+        "bluetoothEnabled",
+        "cellularEnabled",
+        "dndEnabled",
+        "airplaneMode",
+        "flashlightOn",
+        "autoRotate",
+        "batteryLevel",
+        "weatherCity",
+        "weatherUnit",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PhoneNote": {
+      "title": "PhoneNote",
+      "description": "User-created note inside the phone Notes app",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "color": {
+          "type": "string",
+          "enum": ["default", "sage", "amber", "cobalt"]
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "body", "color", "pinned", "createdAt", "updatedAt"]
+    },
+    "PhoneAlarm": {
+      "title": "PhoneAlarm",
+      "description": "Alarm entry inside the phone Clock app",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "time": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "days": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "time", "label", "enabled", "days", "createdAt", "updatedAt"]
+    },
+    "PhoneContact": {
+      "title": "PhoneContact",
+      "description": "Contact record inside the phone Contacts & Dialer apps",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "phone", "email", "favorite", "createdAt", "updatedAt"]
+    },
+    "PhoneMessage": {
+      "title": "PhoneMessage",
+      "description": "SMS message item inside the phone Messages app",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contactName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "contactPhone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "sender": {
+          "type": "string",
+          "enum": ["me", "them"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "timestampLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "contactName",
+        "contactPhone",
+        "sender",
+        "text",
+        "timestampLabel",
+        "createdAt"
+      ]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Calendar schedule entry inside the phone Calendar app",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "time": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "date", "time", "createdAt"]
+    },
+    "GalleryPhoto": {
+      "title": "GalleryPhoto",
+      "description": "Captured camera photo metadata stored in the phone Gallery app",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "lens": {
+          "type": "string",
+          "enum": ["0.5x", "1x", "3x"]
+        },
+        "filter": {
+          "type": "string",
+          "enum": ["natural", "vivid", "mono", "warm"]
+        },
+        "scene": {
+          "type": "string",
+          "enum": ["city", "alpine", "prism", "pixel", "studio"]
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "capturedLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "lens",
+        "filter",
+        "scene",
+        "favorite",
+        "capturedLabel",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and Android device customization state"
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/PhoneNote" },
+      "description": "Owner-only phone notes subcollection"
+    },
+    "/users/{userId}/alarms/{alarmId}": {
+      "schema": { "$ref": "#/entities/PhoneAlarm" },
+      "description": "Owner-only phone alarms subcollection"
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/PhoneContact" },
+      "description": "Owner-only phone contacts subcollection"
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/PhoneMessage" },
+      "description": "Owner-only phone messages subcollection"
+    },
+    "/users/{userId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Owner-only calendar events subcollection"
+    },
+    "/users/{userId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/GalleryPhoto" },
+      "description": "Owner-only captured camera photos subcollection"
+    }
+  }
+}
