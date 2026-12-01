@@ -138,9 +138,10 @@ export interface GalleryPhoto {
   title: string;
   lens: '0.5x' | '1x' | '3x';
   filter: 'natural' | 'vivid' | 'mono' | 'warm';
-  scene: 'city' | 'alpine' | 'prism' | 'luma' | 'studio';
+  scene: 'camera' | 'upload' | 'city' | 'alpine' | 'prism' | 'luma' | 'studio';
   favorite: boolean;
   capturedLabel: string;
+  imageData?: string;
   createdAt?: unknown;
 }
 
@@ -180,6 +181,14 @@ export const WALLPAPERS: Record<
 };
 
 export const SCENE_IMAGES: Record<GalleryPhoto['scene'], { label: string; url: string }> = {
+  camera: {
+    label: 'Camera Capture',
+    url: './src/assets/images/camera_sample_city_1796161104234.jpg',
+  },
+  upload: {
+    label: 'Imported Photo',
+    url: './src/assets/images/wallpaper_luma_silk_1796161102702.jpg',
+  },
   city: {
     label: 'Glass Pavilion',
     url: './src/assets/images/camera_sample_city_1796161104234.jpg',
@@ -201,6 +210,65 @@ export const SCENE_IMAGES: Record<GalleryPhoto['scene'], { label: string; url: s
     url: './src/assets/images/album_cover_ambient_1796161103439.jpg',
   },
 };
+
+export interface GradientWallpaper {
+  id: string;
+  name: string;
+  subtitle: string;
+  background: string;
+  accentHint: AccentColor;
+}
+
+export const GRADIENT_WALLPAPERS: GradientWallpaper[] = [
+  {
+    id: 'grad-obsidian',
+    name: 'Midnight Obsidian',
+    subtitle: 'Studio Mesh',
+    background:
+      'radial-gradient(circle at 20% 20%, #1e3a5f 0%, transparent 55%), radial-gradient(circle at 80% 75%, #0f172a 0%, #05070c 100%)',
+    accentHint: 'cobalt',
+  },
+  {
+    id: 'grad-canopy',
+    name: 'Forest Canopy',
+    subtitle: 'Natural Tone',
+    background:
+      'radial-gradient(circle at 75% 25%, #065f46 0%, transparent 55%), radial-gradient(circle at 20% 80%, #115e59 0%, #051814 100%)',
+    accentHint: 'sage',
+  },
+  {
+    id: 'grad-terracotta',
+    name: 'Sunset Ember',
+    subtitle: 'Warm Editorial',
+    background:
+      'radial-gradient(circle at 30% 25%, #b45309 0%, transparent 52%), radial-gradient(circle at 80% 78%, #7c2d12 0%, #170a05 100%)',
+    accentHint: 'amber',
+  },
+  {
+    id: 'grad-cobalt',
+    name: 'Deep Cobalt',
+    subtitle: 'Oceanic Depth',
+    background:
+      'radial-gradient(circle at 80% 18%, #2563eb 0%, transparent 52%), radial-gradient(circle at 18% 82%, #1e1b4b 0%, #070b19 100%)',
+    accentHint: 'cobalt',
+  },
+  {
+    id: 'grad-aurora',
+    name: 'Nordic Mist',
+    subtitle: 'Soft Horizon',
+    background:
+      'radial-gradient(circle at 22% 28%, #0e7490 0%, transparent 50%), radial-gradient(circle at 78% 68%, #047857 0%, #09131c 100%)',
+    accentHint: 'sage',
+  },
+  {
+    id: 'grad-stone',
+    name: 'Minimal Stone',
+    subtitle: 'Warm Daylight',
+    background:
+      'radial-gradient(circle at 30% 22%, #cbd5e1 0%, transparent 55%), radial-gradient(circle at 80% 80%, #94a3b8 0%, #475569 100%)',
+    accentHint: 'slate',
+  },
+];
 
 export const ALBUM_COVER_URL = './src/assets/images/album_cover_ambient_1796161103439.jpg';
 

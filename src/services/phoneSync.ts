@@ -798,24 +798,41 @@ export async function removeCalendarEvent(uid: string, eventId: string): Promise
 }
 
 // Gallery Photos CRUD
+const ALLOWED_SCENES = new Set(['camera', 'upload', 'city', 'alpine', 'prism', 'luma', 'studio']);
+
 export async function createGalleryPhoto(
   uid: string,
   photo: Omit<GalleryPhoto, 'id' | 'ownerId' | 'createdAt'>
 ): Promise<void> {
   const id = safeId('photo');
   const path = `users/${uid}/photos/${id}`;
+  const validScene = ALLOWED_SCENES.has(photo.scene) ? photo.scene : 'camera';
+  const safeImageData =
+    typeof photo.imageData === 'string' &&
+    photo.imageData.length >= 24 &&
+    photo.imageData.length <= 255000 &&
+    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo.imageData)
+      ? photo.imageData
+      : undefined;
+
+  const payload: Record<string, unknown> = {
+    id,
+    ownerId: uid,
+    title: photo.title.trim().slice(0, 80) || 'Captured Photo',
+    lens: photo.lens,
+    filter: photo.filter,
+    scene: validScene,
+    favorite: Boolean(photo.favorite),
+    capturedLabel: photo.capturedLabel.slice(0, 40) || 'Just now',
+    createdAt: serverTimestamp(),
+  };
+
+  if (safeImageData) {
+    payload.imageData = safeImageData;
+  }
+
   try {
-    await setDoc(doc(db, 'users', uid, 'photos', id), {
-      id,
-      ownerId: uid,
-      title: photo.title.trim().slice(0, 80) || 'Captured Photo',
-      lens: photo.lens,
-      filter: photo.filter,
-      scene: photo.scene,
-      favorite: Boolean(photo.favorite),
-      capturedLabel: photo.capturedLabel.slice(0, 40),
-      createdAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, 'users', uid, 'photos', id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }

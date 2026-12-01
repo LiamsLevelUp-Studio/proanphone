@@ -17,9 +17,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import type { DevicePreferences } from '../../hooks/useDevicePreferences';
 import type { LiveWeatherState } from '../../hooks/useRealNetworkStatus';
 import {
   ACCENT_PALETTES,
+  GRADIENT_WALLPAPERS,
   WALLPAPERS,
   type AppId,
   type PhoneAlarm,
@@ -28,6 +30,7 @@ import {
 
 interface HomeScreenProps {
   settings: PhoneSettingsState;
+  prefs: DevicePreferences;
   timeLabel: string;
   dateLabel: string;
   alarms: PhoneAlarm[];
@@ -49,7 +52,7 @@ const ALL_APPS: AppItem[] = [
   { id: 'browser', name: 'Browser', icon: Globe, lumaBg: 'bg-cyan-600 text-white', koreBg: 'bg-indigo-500 text-white' },
   { id: 'contacts', name: 'Contacts', icon: Users, lumaBg: 'bg-indigo-600 text-white', koreBg: 'bg-orange-500 text-white' },
   { id: 'camera', name: 'Camera', icon: Camera, lumaBg: 'bg-slate-800 text-white', koreBg: 'bg-rose-500 text-white' },
-  { id: 'gallery', name: 'Gallery', icon: ImageIcon, lumaBg: 'bg-amber-600 text-white', koreBg: 'bg-pink-600 text-white' },
+  { id: 'gallery', name: 'Photos', icon: ImageIcon, lumaBg: 'bg-amber-600 text-white', koreBg: 'bg-pink-600 text-white' },
   { id: 'notes', name: 'Notes', icon: NotebookPen, lumaBg: 'bg-yellow-500 text-slate-950', koreBg: 'bg-amber-500 text-white' },
   { id: 'clock', name: 'Clock', icon: Clock, lumaBg: 'bg-sky-600 text-white', koreBg: 'bg-indigo-600 text-white' },
   { id: 'calculator', name: 'Calculator', icon: Calculator, lumaBg: 'bg-teal-600 text-white', koreBg: 'bg-emerald-700 text-white' },
@@ -63,6 +66,7 @@ const DOCK_IDS: AppId[] = ['dialer', 'messages', 'browser', 'camera'];
 
 export function HomeScreen({
   settings,
+  prefs,
   timeLabel,
   dateLabel,
   alarms,
@@ -75,6 +79,12 @@ export function HomeScreen({
 
   const isKore = settings.osStyle === 'kore';
   const wallpaper = WALLPAPERS[settings.wallpaperId] ?? WALLPAPERS['luma-silk'];
+  const customGradient =
+    prefs.customWallpaperMode === 'gradient'
+      ? GRADIENT_WALLPAPERS.find((g) => g.id === prefs.homeGradientId) || GRADIENT_WALLPAPERS[0]
+      : null;
+  const customPhoto =
+    prefs.customWallpaperMode === 'photo' && prefs.homePhotoUrl ? prefs.homePhotoUrl : null;
   const accent = ACCENT_PALETTES[settings.accentColor] ?? ACCENT_PALETTES.cobalt;
   const nextAlarm = Array.isArray(alarms) ? alarms.find((a) => a.enabled) : undefined;
   const displayCity = weather?.city || settings.weatherCity;
@@ -92,15 +102,35 @@ export function HomeScreen({
   );
 
   const iconShape = isKore ? 'rounded-[15px]' : 'rounded-full';
+  const getIconBg = (app: AppItem) =>
+    prefs.themedIcons
+      ? `${accent.primaryBg} text-white ring-1 ring-white/25`
+      : isKore
+        ? app.koreBg
+        : app.lumaBg;
 
   return (
     <div className="relative w-full h-full flex flex-col justify-between overflow-hidden select-none">
-      <img
-        src={wallpaper.url}
-        alt={wallpaper.name}
-        referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover"
-      />
+      {customPhoto ? (
+        <img
+          src={customPhoto}
+          alt="Custom home wallpaper"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      ) : customGradient ? (
+        <div
+          className="absolute inset-0 w-full h-full"
+          style={{ background: customGradient.background }}
+        />
+      ) : (
+        <img
+          src={wallpaper.url}
+          alt={wallpaper.name}
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      )}
       <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/45" />
 
       <div className="relative z-10 px-4 pt-3">
@@ -161,7 +191,11 @@ export function HomeScreen({
         )}
       </div>
 
-      <div className="relative z-10 px-4 grid grid-cols-4 gap-x-3 gap-y-4">
+      <div
+        className={`relative z-10 px-4 grid ${
+          prefs.homeGridCols === 5 ? 'grid-cols-5 gap-x-2 gap-y-3.5' : 'grid-cols-4 gap-x-3 gap-y-4'
+        }`}
+      >
         {gridApps.map((app) => {
           const Icon = app.icon;
           return (
@@ -172,9 +206,9 @@ export function HomeScreen({
               className="flex flex-col items-center gap-1.5 group cursor-pointer"
             >
               <span
-                className={`w-12 h-12 ${iconShape} ${
-                  isKore ? app.koreBg : app.lumaBg
-                } shadow-md flex items-center justify-center group-hover:scale-105 group-active:scale-95 transition-transform duration-150`}
+                className={`${prefs.homeGridCols === 5 ? 'w-11 h-11' : 'w-12 h-12'} ${iconShape} ${getIconBg(
+                  app
+                )} shadow-md flex items-center justify-center group-hover:scale-105 group-active:scale-95 transition-transform duration-150`}
               >
                 <Icon className="w-5 h-5" />
               </span>
@@ -218,9 +252,9 @@ export function HomeScreen({
                 className="flex flex-col items-center gap-1 group cursor-pointer"
               >
                 <span
-                  className={`w-12 h-12 ${iconShape} ${
-                    isKore ? app.koreBg : app.lumaBg
-                  } shadow-md flex items-center justify-center group-hover:scale-105 group-active:scale-95 transition-transform duration-150`}
+                  className={`w-12 h-12 ${iconShape} ${getIconBg(
+                    app
+                  )} shadow-md flex items-center justify-center group-hover:scale-105 group-active:scale-95 transition-transform duration-150`}
                 >
                   <Icon className="w-5 h-5" />
                 </span>

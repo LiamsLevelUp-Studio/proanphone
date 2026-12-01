@@ -190,15 +190,21 @@ service cloud.firestore {
 
     function isValidGalleryPhoto(data, userId, photoId) {
       return data.keys().hasAll(['id', 'ownerId', 'title', 'lens', 'filter', 'scene', 'favorite', 'capturedLabel', 'createdAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'title', 'lens', 'filter', 'scene', 'favorite', 'capturedLabel', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'lens', 'filter', 'scene', 'favorite', 'capturedLabel', 'imageData', 'createdAt'])
         && isValidId(data.id) && data.id == photoId
         && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
         && data.lens in ['0.5x', '1x', '3x']
         && data.filter in ['natural', 'vivid', 'mono', 'warm']
-        && data.scene in ['city', 'alpine', 'prism', 'luma', 'studio']
+        && data.scene in ['camera', 'upload', 'city', 'alpine', 'prism', 'luma', 'studio']
         && data.favorite is bool
         && data.capturedLabel is string && data.capturedLabel.size() >= 1 && data.capturedLabel.size() <= 40
+        && (!('imageData' in data) || (
+          data.imageData is string
+          && data.imageData.size() >= 24
+          && data.imageData.size() <= 260000
+          && data.imageData.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        ))
         && data.createdAt is timestamp;
     }
 

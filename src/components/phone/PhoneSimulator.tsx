@@ -13,6 +13,7 @@ import {
   type SmsThread,
   type UserProfile,
 } from '../../types/phone';
+import { useDevicePreferences } from '../../hooks/useDevicePreferences';
 import { useRealNetworkStatus } from '../../hooks/useRealNetworkStatus';
 import { StatusBar } from './StatusBar';
 import { QuickSettingsShade } from './QuickSettingsShade';
@@ -140,10 +141,17 @@ export function PhoneSimulator({
     }
   }, [profile]);
 
+  const finish = DEVICE_FINISHES[settings.deviceFinish] ?? DEVICE_FINISHES.obsidian;
+  const isKore = settings.osStyle === 'kore';
+  const { prefs, updatePrefs, resetPrefs } = useDevicePreferences(
+    profile?.uid || null,
+    settings.osStyle
+  );
+
   const timeLabel = now.toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    hour12: !prefs.use24Hour,
   });
 
   const dateLabel = now.toLocaleDateString('en-US', {
@@ -152,8 +160,6 @@ export function PhoneSimulator({
     day: 'numeric',
   });
 
-  const finish = DEVICE_FINISHES[settings.deviceFinish] ?? DEVICE_FINISHES.obsidian;
-  const isKore = settings.osStyle === 'kore';
   const hasSim = Boolean(profile?.phoneNumber);
   const phoneRadioOnline =
     !settings.airplaneMode && (settings.wifiEnabled || (settings.cellularEnabled && hasSim));
@@ -230,6 +236,8 @@ export function PhoneSimulator({
         return (
           <CameraApp
             settings={settings}
+            photos={photos}
+            cameraAllowed={prefs.cameraPermissionEnabled}
             onCapturePhoto={onCapturePhoto}
             onOpenApp={openApp}
           />
@@ -239,8 +247,17 @@ export function PhoneSimulator({
           <GalleryApp
             settings={settings}
             photos={photos}
+            onCapturePhoto={onCapturePhoto}
             onToggleFavorite={onTogglePhotoFavorite}
             onDeletePhoto={onDeletePhoto}
+            onSetWallpaper={(imageUrl, target) =>
+              updatePrefs({
+                customWallpaperMode: 'photo',
+                ...(target === 'home' || target === 'both' ? { homePhotoUrl: imageUrl } : {}),
+                ...(target === 'lock' || target === 'both' ? { lockPhotoUrl: imageUrl } : {}),
+              })
+            }
+            onOpenCamera={() => openApp('camera')}
           />
         );
       case 'notes':
@@ -288,11 +305,18 @@ export function PhoneSimulator({
         return (
           <SettingsApp
             settings={settings}
+            prefs={prefs}
             profile={profile}
+            photos={photos}
+            notesCount={notes.length}
+            contactsCount={contacts.length}
             network={network}
             onUpdateSettings={onUpdateSettings}
+            onUpdatePrefs={updatePrefs}
+            onResetPrefs={resetPrefs}
             onUpdateDisplayName={onUpdateDisplayName}
             onRerunSetup={onRerunSetup}
+            onOpenApp={openApp}
             onSignIn={onSignIn}
             onSignOut={onSignOut}
           />
@@ -301,6 +325,7 @@ export function PhoneSimulator({
         return (
           <HomeScreen
             settings={settings}
+            prefs={prefs}
             timeLabel={timeLabel}
             dateLabel={dateLabel}
             alarms={alarms}
@@ -359,9 +384,23 @@ export function PhoneSimulator({
         <div
           className={`relative h-[min(710px,calc(100vh-44px))] min-h-[580px] w-full ${
             isKore ? 'rounded-[30px]' : 'rounded-[36px]'
-          } overflow-hidden bg-black flex flex-col`}
+          } overflow-hidden bg-black flex flex-col ${
+            prefs.fontScale === 'small'
+              ? 'text-[12px]'
+              : prefs.fontScale === 'large'
+                ? 'text-[15px]'
+                : ''
+          } ${prefs.showLayoutBounds ? '[&_*]:outline [&_*]:outline-1 [&_*]:outline-cyan-400/25' : ''}`}
           style={{ filter: `brightness(${Math.max(45, settings.brightness) / 100})` }}
         >
+          {/* Night Light Eye Comfort Tint */}
+          {prefs.nightLight && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-50 bg-amber-500/18 mix-blend-multiply"
+            />
+          )}
+
           {/* Status Bar */}
           <div className="relative z-20 shrink-0 bg-black/25 backdrop-blur-sm">
             <StatusBar
@@ -370,6 +409,7 @@ export function PhoneSimulator({
               isLocked={locked}
               hasSim={hasSim}
               deviceOnline={network.deviceOnline}
+              charging={prefs.chargingSimulated}
               lightForeground={
                 locked ||
                 (!showSetupWizard && (activeApp === 'home' || activeApp === 'camera')) ||
@@ -394,6 +434,7 @@ export function PhoneSimulator({
             ) : locked && !showSetupWizard ? (
               <LockScreen
                 settings={settings}
+                prefs={prefs}
                 timeLabel={timeLabel}
                 dateLabel={dateLabel}
                 weather={network.weather}

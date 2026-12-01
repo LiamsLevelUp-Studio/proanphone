@@ -1,4 +1,5 @@
 import {
+  Battery,
   BatteryCharging,
   Bluetooth,
   BellOff,
@@ -16,6 +17,7 @@ interface StatusBarProps {
   isLocked: boolean;
   hasSim: boolean;
   deviceOnline?: boolean;
+  charging?: boolean;
   onPullDown: () => void;
   lightForeground?: boolean;
 }
@@ -26,6 +28,7 @@ export function StatusBar({
   isLocked,
   hasSim,
   deviceOnline = true,
+  charging = false,
   onPullDown,
   lightForeground = false,
 }: StatusBarProps) {
@@ -78,7 +81,9 @@ export function StatusBar({
           <span className="font-mono tabular-nums text-[10px] font-semibold">
             {settings.batteryLevel}%
           </span>
-          {isKore ? (
+          {charging ? (
+            <BatteryCharging className="w-3.5 h-3.5 text-emerald-400" />
+          ) : isKore ? (
             <span className="inline-flex items-center justify-center w-5 h-2.5 rounded-[3px] border border-current/60 p-[1px]">
               <span
                 className="h-full bg-current rounded-[1px] block"
@@ -86,7 +91,7 @@ export function StatusBar({
               />
             </span>
           ) : (
-            <BatteryCharging className="w-3.5 h-3.5" />
+            <Battery className="w-3.5 h-3.5" />
           )}
         </div>
         <ChevronDown className="w-3 h-3 opacity-60" />
