@@ -10,6 +10,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -20,9 +21,11 @@ import {
   type GalleryPhoto,
   type PhoneAlarm,
   type PhoneContact,
-  type PhoneMessage,
   type PhoneNote,
   type PhoneSettingsState,
+  type SimDirectoryEntry,
+  type SmsMessage,
+  type SmsThread,
   type UserProfile,
 } from '../types/phone';
 
@@ -35,7 +38,50 @@ function safeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
-function sanitizeUserSettings(partial: Partial<PhoneSettingsState & { displayName: string; bio: string }>) {
+export function normalizePhoneDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 10) return `1${digits}`;
+  return digits;
+}
+
+function formatSimNumberFromDigits(digits: string): string {
+  const clean = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits.slice(-10);
+  if (clean.length === 10) {
+    return `+1 (${clean.slice(0, 3)}) ${clean.slice(3, 6)}-${clean.slice(6)}`;
+  }
+  return `+1 ${digits}`;
+}
+
+async function allocateUniqueSimNumber(uid: string): Promise<{ phoneDigits: string; phoneNumber: string }> {
+  // Derive deterministic candidate from UID hash first, retry randomly if collision
+  let hash = 0;
+  for (let i = 0; i < uid.length; i++) {
+    hash = (hash * 31 + uid.charCodeAt(i)) >>> 0;
+  }
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const mid = 200 + ((hash + attempt * 137) % 799);
+    const tail = 1000 + ((Math.floor(hash / 799) + attempt * 911 + Math.floor(Math.random() * (attempt > 0 ? 8999 : 1))) % 8999);
+    const phoneDigits = `1555${String(mid).padStart(3, '0')}${String(tail).padStart(4, '0')}`;
+    const existingSim = await getDoc(doc(db, 'simDirectory', phoneDigits));
+    if (!existingSim.exists() || existingSim.data()?.uid === uid) {
+      return {
+        phoneDigits,
+        phoneNumber: formatSimNumberFromDigits(phoneDigits),
+      };
+    }
+  }
+
+  const fallbackDigits = `1555${String(Math.floor(2000000 + Math.random() * 7999999))}`;
+  return {
+    phoneDigits: fallbackDigits,
+    phoneNumber: formatSimNumberFromDigits(fallbackDigits),
+  };
+}
+
+function sanitizeUserSettings(
+  partial: Partial<PhoneSettingsState & { displayName: string; bio: string; setupComplete: boolean }>
+) {
   const clean: Record<string, unknown> = {};
   if (partial.displayName !== undefined) {
     const trimmed = partial.displayName.trim().slice(0, 80);
@@ -44,20 +90,23 @@ function sanitizeUserSettings(partial: Partial<PhoneSettingsState & { displayNam
   if (partial.bio !== undefined) {
     clean.bio = partial.bio.slice(0, 240);
   }
-  if (partial.osStyle === 'pixel' || partial.osStyle === 'samsung') {
+  if (typeof partial.setupComplete === 'boolean') {
+    clean.setupComplete = partial.setupComplete;
+  }
+  if (partial.osStyle === 'luma' || partial.osStyle === 'kore') {
     clean.osStyle = partial.osStyle;
   }
   if (
     partial.deviceFinish === 'obsidian' ||
     partial.deviceFinish === 'porcelain' ||
-    partial.deviceFinish === 'titanium-blue' ||
+    partial.deviceFinish === 'cobalt' ||
     partial.deviceFinish === 'sage'
   ) {
     clean.deviceFinish = partial.deviceFinish;
   }
   if (
-    partial.wallpaperId === 'pixel-abstract' ||
-    partial.wallpaperId === 'samsung-prism' ||
+    partial.wallpaperId === 'luma-silk' ||
+    partial.wallpaperId === 'kore-prism' ||
     partial.wallpaperId === 'alpine-dusk'
   ) {
     clean.wallpaperId = partial.wallpaperId;
@@ -112,19 +161,39 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
   }
 
   if (snap.exists()) {
-    return snap.data() as UserProfile;
+    const data = snap.data() as UserProfile;
+    // Ensure SIM entry exists even for legacy profile records
+    if (data.phoneDigits && data.phoneNumber) {
+      const simRef = doc(db, 'simDirectory', data.phoneDigits);
+      const simSnap = await getDoc(simRef).catch(() => null);
+      if (!simSnap || !simSnap.exists()) {
+        await setDoc(simRef, {
+          phoneDigits: data.phoneDigits,
+          phoneNumber: data.phoneNumber,
+          uid: user.uid,
+          displayName: data.displayName || 'Aura User',
+          active: true,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+    }
+    return data;
   }
 
-  const displayName = (user.displayName || user.email?.split('@')[0] || 'Android User')
+  const displayName = (user.displayName || user.email?.split('@')[0] || 'Aura User')
     .trim()
     .slice(0, 80);
   const email = (user.email || 'user@example.com').slice(0, 160);
+  const { phoneDigits, phoneNumber } = await allocateUniqueSimNumber(user.uid);
 
   const initialProfile: UserProfile = {
     uid: user.uid,
     displayName,
     email,
-    bio: 'Synced Android workspace across Pixel and Galaxy layouts.',
+    bio: 'Activated Aura SIM card.',
+    phoneNumber,
+    phoneDigits,
+    setupComplete: false,
     ...FACTORY_SETTINGS,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -134,12 +203,21 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
     const batch = writeBatch(db);
     batch.set(userRef, initialProfile);
 
+    batch.set(doc(db, 'simDirectory', phoneDigits), {
+      phoneDigits,
+      phoneNumber,
+      uid: user.uid,
+      displayName,
+      active: true,
+      createdAt: serverTimestamp(),
+    });
+
     const welcomeNoteId = safeId('note');
     batch.set(doc(db, 'users', user.uid, 'notes', welcomeNoteId), {
       id: welcomeNoteId,
       ownerId: user.uid,
-      title: 'Saved to Your Profile',
-      body: 'Every note, alarm, contact, photo, and OS style choice is saved to your personal cloud profile. Signing out clears this view until you sign back in.',
+      title: 'My SIM Card Number',
+      body: `Your active SIM number is ${phoneNumber}. Open Messages to text other users by their SIM number.`,
       color: 'cobalt',
       pinned: true,
       createdAt: serverTimestamp(),
@@ -150,43 +228,19 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
     batch.set(doc(db, 'users', user.uid, 'alarms', alarmId), {
       id: alarmId,
       ownerId: user.uid,
-      time: '07:00',
-      label: 'Weekday Focus',
+      time: '07:30',
+      label: 'Morning Briefing',
       enabled: true,
       days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
 
-    const contactId = safeId('contact');
-    batch.set(doc(db, 'users', user.uid, 'contacts', contactId), {
-      id: contactId,
-      ownerId: user.uid,
-      name: 'Elena Vance',
-      phone: '+1 (415) 555-0184',
-      email: 'elena.vance@example.com',
-      favorite: true,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    const msgId = safeId('msg');
-    batch.set(doc(db, 'users', user.uid, 'messages', msgId), {
-      id: msgId,
-      ownerId: user.uid,
-      contactName: 'Elena Vance',
-      contactPhone: '+1 (415) 555-0184',
-      sender: 'them',
-      text: 'Welcome back! Your synced messages and device preferences are ready.',
-      timestampLabel: '09:30',
-      createdAt: serverTimestamp(),
-    });
-
     const photoId = safeId('photo');
     batch.set(doc(db, 'users', user.uid, 'photos', photoId), {
       id: photoId,
       ownerId: user.uid,
-      title: 'Pavilion Architecture',
+      title: 'Pavilion Golden Hour',
       lens: '1x',
       filter: 'natural',
       scene: 'city',
@@ -199,9 +253,9 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
     batch.set(doc(db, 'users', user.uid, 'events', eventId), {
       id: eventId,
       ownerId: user.uid,
-      title: 'Personal Device Sync Active',
+      title: 'SIM Activated',
       date: new Date().toISOString().slice(0, 10),
-      time: '10:00',
+      time: '09:00',
       createdAt: serverTimestamp(),
     });
 
@@ -215,7 +269,8 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
 
 export async function updateUserProfile(
   uid: string,
-  partial: Partial<PhoneSettingsState & { displayName: string; bio: string }>
+  partial: Partial<PhoneSettingsState & { displayName: string; bio: string; setupComplete: boolean }>,
+  phoneDigitsForDirectory?: string
 ): Promise<void> {
   const path = `users/${uid}`;
   const clean = sanitizeUserSettings(partial);
@@ -226,29 +281,117 @@ export async function updateUserProfile(
       ...clean,
       updatedAt: serverTimestamp(),
     });
+    if (clean.displayName && phoneDigitsForDirectory) {
+      await updateDoc(doc(db, 'simDirectory', phoneDigitsForDirectory), {
+        displayName: clean.displayName,
+      }).catch(() => {});
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
-export async function resetUserPhoneSettings(uid: string): Promise<void> {
-  const path = `users/${uid}`;
+export async function lookupSimByPhone(phoneInput: string): Promise<SimDirectoryEntry | null> {
+  const digits = normalizePhoneDigits(phoneInput);
+  if (!digits) return null;
+  const path = `simDirectory/${digits}`;
   try {
-    await updateDoc(doc(db, 'users', uid), {
-      ...FACTORY_SETTINGS,
-      updatedAt: serverTimestamp(),
-    });
+    const snap = await getDoc(doc(db, 'simDirectory', digits));
+    if (!snap.exists()) return null;
+    return snap.data() as SimDirectoryEntry;
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export function getCanonicalThreadId(uidA: string, uidB: string): string {
+  return [uidA, uidB].sort().join('__');
+}
+
+export async function sendRealSmsMessage(params: {
+  sender: UserProfile;
+  recipient: SimDirectoryEntry;
+  text: string;
+}): Promise<string> {
+  const { sender, recipient, text } = params;
+  const cleanText = text.trim().slice(0, 500);
+  if (!cleanText || sender.uid === recipient.uid) return '';
+
+  const sorted = [
+    { uid: sender.uid, phone: sender.phoneNumber, name: sender.displayName },
+    { uid: recipient.uid, phone: recipient.phoneNumber, name: recipient.displayName },
+  ].sort((a, b) => a.uid.localeCompare(b.uid));
+
+  const threadId = `${sorted[0].uid}__${sorted[1].uid}`;
+  const msgId = safeId('sms');
+  const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const threadRef = doc(db, 'smsThreads', threadId);
+  const msgRef = doc(db, 'smsThreads', threadId, 'messages', msgId);
+
+  try {
+    const existingThread = await getDoc(threadRef);
+    const batch = writeBatch(db);
+
+    if (!existingThread.exists()) {
+      batch.set(threadRef, {
+        id: threadId,
+        p1Uid: sorted[0].uid,
+        p2Uid: sorted[1].uid,
+        p1Phone: sorted[0].phone,
+        p2Phone: sorted[1].phone,
+        p1Name: sorted[0].name,
+        p2Name: sorted[1].name,
+        lastText: cleanText,
+        lastSenderUid: sender.uid,
+        lastTimestampLabel: nowLabel,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(threadRef, {
+        lastText: cleanText,
+        lastSenderUid: sender.uid,
+        lastTimestampLabel: nowLabel,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.set(msgRef, {
+      id: msgId,
+      threadId,
+      p1Uid: sorted[0].uid,
+      p2Uid: sorted[1].uid,
+      senderUid: sender.uid,
+      senderName: sender.displayName,
+      senderPhone: sender.phoneNumber,
+      text: cleanText,
+      timestampLabel: nowLabel,
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    return threadId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `smsThreads/${threadId}`);
+  }
+}
+
+export async function removeSmsMessage(threadId: string, messageId: string): Promise<void> {
+  const path = `smsThreads/${threadId}/messages/${messageId}`;
+  try {
+    await deleteDoc(doc(db, 'smsThreads', threadId, 'messages', messageId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
 export interface SubscriptionCallbacks {
   onProfile: (profile: UserProfile) => void;
+  onSimDirectory: (entries: SimDirectoryEntry[]) => void;
+  onThreads: (threads: SmsThread[]) => void;
   onNotes: (notes: PhoneNote[]) => void;
   onAlarms: (alarms: PhoneAlarm[]) => void;
   onContacts: (contacts: PhoneContact[]) => void;
-  onMessages: (messages: PhoneMessage[]) => void;
   onEvents: (events: CalendarEvent[]) => void;
   onPhotos: (photos: GalleryPhoto[]) => void;
 }
@@ -258,6 +401,14 @@ export function subscribeUserPhoneData(
   callbacks: SubscriptionCallbacks
 ): () => void {
   const unsubs: Unsubscribe[] = [];
+  let p1Threads: SmsThread[] = [];
+  let p2Threads: SmsThread[] = [];
+
+  const emitMergedThreads = () => {
+    const map = new Map<string, SmsThread>();
+    [...p1Threads, ...p2Threads].forEach((t) => map.set(t.id, t));
+    callbacks.onThreads(Array.from(map.values()));
+  };
 
   unsubs.push(
     onSnapshot(
@@ -273,10 +424,40 @@ export function subscribeUserPhoneData(
 
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', uid, 'notes'), orderBy('createdAt', 'desc')),
+      query(collection(db, 'simDirectory'), where('active', '==', true)),
       (snap) => {
-        callbacks.onNotes(snap.docs.map((d) => d.data() as PhoneNote));
+        callbacks.onSimDirectory(snap.docs.map((d) => d.data() as SimDirectoryEntry));
       },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'simDirectory')
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'smsThreads'), where('p1Uid', '==', uid)),
+      (snap) => {
+        p1Threads = snap.docs.map((d) => d.data() as SmsThread);
+        emitMergedThreads();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'smsThreads')
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'smsThreads'), where('p2Uid', '==', uid)),
+      (snap) => {
+        p2Threads = snap.docs.map((d) => d.data() as SmsThread);
+        emitMergedThreads();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'smsThreads')
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'users', uid, 'notes'), orderBy('createdAt', 'desc')),
+      (snap) => callbacks.onNotes(snap.docs.map((d) => d.data() as PhoneNote)),
       (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/notes`)
     )
   );
@@ -284,9 +465,7 @@ export function subscribeUserPhoneData(
   unsubs.push(
     onSnapshot(
       query(collection(db, 'users', uid, 'alarms'), orderBy('time', 'asc')),
-      (snap) => {
-        callbacks.onAlarms(snap.docs.map((d) => d.data() as PhoneAlarm));
-      },
+      (snap) => callbacks.onAlarms(snap.docs.map((d) => d.data() as PhoneAlarm)),
       (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/alarms`)
     )
   );
@@ -294,29 +473,15 @@ export function subscribeUserPhoneData(
   unsubs.push(
     onSnapshot(
       query(collection(db, 'users', uid, 'contacts'), orderBy('name', 'asc')),
-      (snap) => {
-        callbacks.onContacts(snap.docs.map((d) => d.data() as PhoneContact));
-      },
+      (snap) => callbacks.onContacts(snap.docs.map((d) => d.data() as PhoneContact)),
       (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/contacts`)
     )
   );
 
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', uid, 'messages'), orderBy('createdAt', 'asc')),
-      (snap) => {
-        callbacks.onMessages(snap.docs.map((d) => d.data() as PhoneMessage));
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/messages`)
-    )
-  );
-
-  unsubs.push(
-    onSnapshot(
       query(collection(db, 'users', uid, 'events'), orderBy('date', 'asc')),
-      (snap) => {
-        callbacks.onEvents(snap.docs.map((d) => d.data() as CalendarEvent));
-      },
+      (snap) => callbacks.onEvents(snap.docs.map((d) => d.data() as CalendarEvent)),
       (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/events`)
     )
   );
@@ -324,9 +489,7 @@ export function subscribeUserPhoneData(
   unsubs.push(
     onSnapshot(
       query(collection(db, 'users', uid, 'photos'), orderBy('createdAt', 'desc')),
-      (snap) => {
-        callbacks.onPhotos(snap.docs.map((d) => d.data() as GalleryPhoto));
-      },
+      (snap) => callbacks.onPhotos(snap.docs.map((d) => d.data() as GalleryPhoto)),
       (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/photos`)
     )
   );
@@ -334,6 +497,17 @@ export function subscribeUserPhoneData(
   return () => {
     unsubs.forEach((fn) => fn());
   };
+}
+
+export function subscribeThreadMessages(
+  threadId: string,
+  onMessages: (messages: SmsMessage[]) => void
+): () => void {
+  return onSnapshot(
+    query(collection(db, 'smsThreads', threadId, 'messages'), orderBy('createdAt', 'asc')),
+    (snap) => onMessages(snap.docs.map((d) => d.data() as SmsMessage)),
+    (error) => handleFirestoreError(error, OperationType.LIST, `smsThreads/${threadId}/messages`)
+  );
 }
 
 // Notes CRUD
@@ -482,40 +656,6 @@ export async function removeContact(uid: string, contactId: string): Promise<voi
   const path = `users/${uid}/contacts/${contactId}`;
   try {
     await deleteDoc(doc(db, 'users', uid, 'contacts', contactId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
-}
-
-// Messages CRUD
-export async function createMessage(
-  uid: string,
-  msg: Omit<PhoneMessage, 'id' | 'ownerId' | 'createdAt'>
-): Promise<void> {
-  const id = safeId('msg');
-  const path = `users/${uid}/messages/${id}`;
-  const text = msg.text.trim().slice(0, 500);
-  if (!text) return;
-  try {
-    await setDoc(doc(db, 'users', uid, 'messages', id), {
-      id,
-      ownerId: uid,
-      contactName: msg.contactName.trim().slice(0, 80) || 'Contact',
-      contactPhone: msg.contactPhone.trim().slice(0, 32) || '+1 555-0100',
-      sender: msg.sender,
-      text,
-      timestampLabel: msg.timestampLabel.slice(0, 30),
-      createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
-}
-
-export async function removeMessage(uid: string, messageId: string): Promise<void> {
-  const path = `users/${uid}/messages/${messageId}`;
-  try {
-    await deleteDoc(doc(db, 'users', uid, 'messages', messageId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

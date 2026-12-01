@@ -13,7 +13,7 @@ interface CameraAppProps {
   onOpenApp: (app: AppId) => void;
 }
 
-const SCENES: GalleryPhoto['scene'][] = ['city', 'alpine', 'prism', 'pixel', 'studio'];
+const SCENES: GalleryPhoto['scene'][] = ['city', 'alpine', 'prism', 'luma', 'studio'];
 const LENSES: GalleryPhoto['lens'][] = ['0.5x', '1x', '3x'];
 const FILTERS: GalleryPhoto['filter'][] = ['natural', 'vivid', 'mono', 'warm'];
 

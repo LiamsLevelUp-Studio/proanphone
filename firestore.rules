@@ -7,7 +7,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Core helper primitives
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -34,18 +33,18 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll([
-          'uid', 'displayName', 'email', 'bio', 'osStyle', 'deviceFinish',
-          'wallpaperId', 'accentColor', 'darkMode', 'navMode', 'brightness',
-          'volume', 'wifiEnabled', 'bluetoothEnabled', 'cellularEnabled',
-          'dndEnabled', 'airplaneMode', 'flashlightOn', 'autoRotate',
-          'batteryLevel', 'weatherCity', 'weatherUnit', 'createdAt', 'updatedAt'
+          'uid', 'displayName', 'email', 'bio', 'phoneNumber', 'phoneDigits', 'setupComplete',
+          'osStyle', 'deviceFinish', 'wallpaperId', 'accentColor', 'darkMode', 'navMode',
+          'brightness', 'volume', 'wifiEnabled', 'bluetoothEnabled', 'cellularEnabled',
+          'dndEnabled', 'airplaneMode', 'flashlightOn', 'autoRotate', 'batteryLevel',
+          'weatherCity', 'weatherUnit', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'uid', 'displayName', 'email', 'bio', 'osStyle', 'deviceFinish',
-          'wallpaperId', 'accentColor', 'darkMode', 'navMode', 'brightness',
-          'volume', 'wifiEnabled', 'bluetoothEnabled', 'cellularEnabled',
-          'dndEnabled', 'airplaneMode', 'flashlightOn', 'autoRotate',
-          'batteryLevel', 'weatherCity', 'weatherUnit', 'createdAt', 'updatedAt'
+          'uid', 'displayName', 'email', 'bio', 'phoneNumber', 'phoneDigits', 'setupComplete',
+          'osStyle', 'deviceFinish', 'wallpaperId', 'accentColor', 'darkMode', 'navMode',
+          'brightness', 'volume', 'wifiEnabled', 'bluetoothEnabled', 'cellularEnabled',
+          'dndEnabled', 'airplaneMode', 'flashlightOn', 'autoRotate', 'batteryLevel',
+          'weatherCity', 'weatherUnit', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.uid == userId
@@ -53,9 +52,12 @@ service cloud.firestore {
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && data.bio is string && data.bio.size() <= 240
-        && data.osStyle in ['pixel', 'samsung']
-        && data.deviceFinish in ['obsidian', 'porcelain', 'titanium-blue', 'sage']
-        && data.wallpaperId in ['pixel-abstract', 'samsung-prism', 'alpine-dusk']
+        && data.phoneNumber is string && data.phoneNumber.size() >= 1 && data.phoneNumber.size() <= 32
+        && data.phoneDigits is string && data.phoneDigits.size() >= 1 && data.phoneDigits.size() <= 20 && data.phoneDigits.matches('^[0-9]+$')
+        && data.setupComplete is bool
+        && data.osStyle in ['luma', 'kore']
+        && data.deviceFinish in ['obsidian', 'porcelain', 'cobalt', 'sage']
+        && data.wallpaperId in ['luma-silk', 'kore-prism', 'alpine-dusk']
         && data.accentColor in ['sage', 'cobalt', 'amber', 'slate']
         && data.darkMode is bool
         && data.navMode in ['gestures', 'buttons']
@@ -73,6 +75,65 @@ service cloud.firestore {
         && data.weatherUnit in ['C', 'F']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidSimEntry(data, phoneDigits) {
+      return data.keys().hasAll(['phoneDigits', 'phoneNumber', 'uid', 'displayName', 'active', 'createdAt'])
+        && data.keys().hasOnly(['phoneDigits', 'phoneNumber', 'uid', 'displayName', 'active', 'createdAt'])
+        && data.phoneDigits is string && data.phoneDigits == phoneDigits && data.phoneDigits.size() >= 1 && data.phoneDigits.size() <= 20 && data.phoneDigits.matches('^[0-9]+$')
+        && data.phoneNumber is string && data.phoneNumber.size() >= 1 && data.phoneNumber.size() <= 32
+        && isValidId(data.uid) && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isThreadMember(data) {
+      return isSignedIn() && (request.auth.uid == data.p1Uid || request.auth.uid == data.p2Uid);
+    }
+
+    function isValidSmsThread(data, threadId) {
+      return data.keys().hasAll([
+          'id', 'p1Uid', 'p2Uid', 'p1Phone', 'p2Phone', 'p1Name', 'p2Name',
+          'lastText', 'lastSenderUid', 'lastTimestampLabel', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'p1Uid', 'p2Uid', 'p1Phone', 'p2Phone', 'p1Name', 'p2Name',
+          'lastText', 'lastSenderUid', 'lastTimestampLabel', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == threadId
+        && isValidId(data.p1Uid) && isValidId(data.p2Uid)
+        && data.p1Uid != data.p2Uid
+        && data.p1Phone is string && data.p1Phone.size() >= 1 && data.p1Phone.size() <= 32
+        && data.p2Phone is string && data.p2Phone.size() >= 1 && data.p2Phone.size() <= 32
+        && data.p1Name is string && data.p1Name.size() >= 1 && data.p1Name.size() <= 80
+        && data.p2Name is string && data.p2Name.size() >= 1 && data.p2Name.size() <= 80
+        && data.lastText is string && data.lastText.size() >= 1 && data.lastText.size() <= 500
+        && isValidId(data.lastSenderUid) && (data.lastSenderUid == data.p1Uid || data.lastSenderUid == data.p2Uid)
+        && data.lastTimestampLabel is string && data.lastTimestampLabel.size() >= 1 && data.lastTimestampLabel.size() <= 30
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSmsMessage(data, threadId, messageId) {
+      return data.keys().hasAll([
+          'id', 'threadId', 'p1Uid', 'p2Uid', 'senderUid',
+          'senderName', 'senderPhone', 'text', 'timestampLabel', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'threadId', 'p1Uid', 'p2Uid', 'senderUid',
+          'senderName', 'senderPhone', 'text', 'timestampLabel', 'createdAt'
+        ])
+        && isValidId(data.id) && data.id == messageId
+        && isValidId(data.threadId) && data.threadId == threadId
+        && isValidId(data.p1Uid) && isValidId(data.p2Uid)
+        && isValidId(data.senderUid) && data.senderUid == request.auth.uid
+        && (data.senderUid == data.p1Uid || data.senderUid == data.p2Uid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.senderPhone is string && data.senderPhone.size() >= 1 && data.senderPhone.size() <= 32
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 500
+        && data.timestampLabel is string && data.timestampLabel.size() >= 1 && data.timestampLabel.size() <= 30
+        && data.createdAt is timestamp;
     }
 
     function isValidPhoneNote(data, userId, noteId) {
@@ -116,19 +177,6 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidPhoneMessage(data, userId, messageId) {
-      return data.keys().hasAll(['id', 'ownerId', 'contactName', 'contactPhone', 'sender', 'text', 'timestampLabel', 'createdAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'contactName', 'contactPhone', 'sender', 'text', 'timestampLabel', 'createdAt'])
-        && isValidId(data.id) && data.id == messageId
-        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
-        && data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 80
-        && data.contactPhone is string && data.contactPhone.size() >= 1 && data.contactPhone.size() <= 32
-        && data.sender in ['me', 'them']
-        && data.text is string && data.text.size() >= 1 && data.text.size() <= 500
-        && data.timestampLabel is string && data.timestampLabel.size() >= 1 && data.timestampLabel.size() <= 30
-        && data.createdAt is timestamp;
-    }
-
     function isValidCalendarEvent(data, userId, eventId) {
       return data.keys().hasAll(['id', 'ownerId', 'title', 'date', 'time', 'createdAt'])
         && data.keys().hasOnly(['id', 'ownerId', 'title', 'date', 'time', 'createdAt'])
@@ -148,10 +196,77 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
         && data.lens in ['0.5x', '1x', '3x']
         && data.filter in ['natural', 'vivid', 'mono', 'warm']
-        && data.scene in ['city', 'alpine', 'prism', 'pixel', 'studio']
+        && data.scene in ['city', 'alpine', 'prism', 'luma', 'studio']
         && data.favorite is bool
         && data.capturedLabel is string && data.capturedLabel.size() >= 1 && data.capturedLabel.size() <= 40
         && data.createdAt is timestamp;
+    }
+
+    match /simDirectory/{phoneDigits} {
+      allow get: if isValidId(phoneDigits) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.active == true;
+      allow create: if isValidId(phoneDigits)
+        && isSignedIn()
+        && isValidSimEntry(incoming(), phoneDigits)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(phoneDigits)
+        && isSignedIn()
+        && existing().uid == request.auth.uid
+        && isValidSimEntry(incoming(), phoneDigits)
+        && incoming().uid == existing().uid
+        && incoming().phoneNumber == existing().phoneNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'active']);
+      allow delete: if isValidId(phoneDigits) && isSignedIn() && existing().uid == request.auth.uid;
+    }
+
+    match /smsThreads/{threadId} {
+      allow get: if isValidId(threadId) && isThreadMember(existing());
+      allow list: if isSignedIn() && (resource.data.p1Uid == request.auth.uid || resource.data.p2Uid == request.auth.uid);
+      allow create: if isValidId(threadId)
+        && isThreadMember(incoming())
+        && isValidSmsThread(incoming(), threadId)
+        && exists(/databases/$(database)/documents/users/$(incoming().p1Uid))
+        && exists(/databases/$(database)/documents/users/$(incoming().p2Uid))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(threadId)
+        && isThreadMember(existing())
+        && isValidSmsThread(incoming(), threadId)
+        && incoming().id == existing().id
+        && incoming().p1Uid == existing().p1Uid
+        && incoming().p2Uid == existing().p2Uid
+        && incoming().p1Phone == existing().p1Phone
+        && incoming().p2Phone == existing().p2Phone
+        && incoming().p1Name == existing().p1Name
+        && incoming().p2Name == existing().p2Name
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastText', 'lastSenderUid', 'lastTimestampLabel', 'updatedAt']);
+      allow delete: if isValidId(threadId) && isThreadMember(existing());
+
+      match /messages/{messageId} {
+        allow get: if isValidId(threadId)
+          && isValidId(messageId)
+          && isThreadMember(get(/databases/$(database)/documents/smsThreads/$(threadId)).data);
+        allow list: if isValidId(threadId)
+          && isSignedIn()
+          && (resource.data.p1Uid == request.auth.uid || resource.data.p2Uid == request.auth.uid);
+        allow create: if isValidId(threadId)
+          && isValidId(messageId)
+          && isSignedIn()
+          && isValidSmsMessage(incoming(), threadId, messageId)
+          && existsAfter(/databases/$(database)/documents/smsThreads/$(threadId))
+          && isThreadMember(getAfter(/databases/$(database)/documents/smsThreads/$(threadId)).data)
+          && incoming().p1Uid == getAfter(/databases/$(database)/documents/smsThreads/$(threadId)).data.p1Uid
+          && incoming().p2Uid == getAfter(/databases/$(database)/documents/smsThreads/$(threadId)).data.p2Uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(threadId)
+          && isValidId(messageId)
+          && isSignedIn()
+          && existing().senderUid == request.auth.uid;
+      }
     }
 
     match /users/{userId} {
@@ -166,10 +281,12 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().uid == existing().uid
+        && incoming().phoneNumber == existing().phoneNumber
+        && incoming().phoneDigits == existing().phoneDigits
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName', 'email', 'bio', 'osStyle', 'deviceFinish',
+          'displayName', 'email', 'bio', 'setupComplete', 'osStyle', 'deviceFinish',
           'wallpaperId', 'accentColor', 'darkMode', 'navMode', 'brightness',
           'volume', 'wifiEnabled', 'bluetoothEnabled', 'cellularEnabled',
           'dndEnabled', 'airplaneMode', 'flashlightOn', 'autoRotate',
@@ -238,18 +355,6 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'favorite', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(contactId) && isOwner(userId);
-      }
-
-      match /messages/{messageId} {
-        allow get: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(messageId)
-          && isOwner(userId)
-          && isValidPhoneMessage(incoming(), userId, messageId)
-          && parentUserExists(userId)
-          && incoming().createdAt == request.time;
-        allow update: if false;
-        allow delete: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
       }
 
       match /events/{eventId} {

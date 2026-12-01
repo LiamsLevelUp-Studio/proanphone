@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, Circle, Square, X } from 'lucide-react';
+import { ChevronLeft, Circle, Smartphone, Square, X } from 'lucide-react';
 import {
   DEVICE_FINISHES,
   type AppId,
@@ -7,14 +7,17 @@ import {
   type GalleryPhoto,
   type PhoneAlarm,
   type PhoneContact,
-  type PhoneMessage,
   type PhoneNote,
   type PhoneSettingsState,
+  type SimDirectoryEntry,
+  type SmsThread,
+  type UserProfile,
 } from '../../types/phone';
 import { StatusBar } from './StatusBar';
 import { QuickSettingsShade } from './QuickSettingsShade';
 import { LockScreen } from './LockScreen';
 import { HomeScreen } from './HomeScreen';
+import { SetupWizard } from './SetupWizard';
 import { DialerApp } from './apps/DialerApp';
 import { MessagesApp } from './apps/MessagesApp';
 import { ContactsApp } from './apps/ContactsApp';
@@ -31,16 +34,26 @@ import { SettingsApp } from './apps/SettingsApp';
 
 interface PhoneSimulatorProps {
   settings: PhoneSettingsState;
+  profile: UserProfile | null;
+  simDirectory: SimDirectoryEntry[];
+  threads: SmsThread[];
+  guestMode: boolean;
+  authLoading: boolean;
+  authError: string | null;
   activeApp: AppId;
   onChangeApp: (app: AppId) => void;
-  userEmail: string | null;
+  onSignIn: () => void;
+  onEnterGuest: () => void;
+  onSignOut: () => void;
+  onCompleteSetup: (displayName: string) => Promise<void>;
+  onRerunSetup: () => void;
+  onUpdateDisplayName: (name: string) => void;
+  onUpdateSettings: (partial: Partial<PhoneSettingsState>) => void;
   notes: PhoneNote[];
   alarms: PhoneAlarm[];
   contacts: PhoneContact[];
-  messages: PhoneMessage[];
   events: CalendarEvent[];
   photos: GalleryPhoto[];
-  onUpdateSettings: (partial: Partial<PhoneSettingsState>) => void;
   onAddNote: (note: Omit<PhoneNote, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => void;
   onUpdateNote: (id: string, updates: Partial<Pick<PhoneNote, 'title' | 'body' | 'color' | 'pinned'>>) => void;
   onDeleteNote: (id: string) => void;
@@ -50,8 +63,6 @@ interface PhoneSimulatorProps {
   onAddContact: (c: Omit<PhoneContact, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>) => void;
   onToggleContactFavorite: (id: string, favorite: boolean) => void;
   onDeleteContact: (id: string) => void;
-  onSendMessage: (m: Omit<PhoneMessage, 'id' | 'ownerId' | 'createdAt'>) => void;
-  onDeleteMessage: (id: string) => void;
   onAddEvent: (evt: Omit<CalendarEvent, 'id' | 'ownerId' | 'createdAt'>) => void;
   onDeleteEvent: (id: string) => void;
   onCapturePhoto: (photo: Omit<GalleryPhoto, 'id' | 'ownerId' | 'createdAt'>) => void;
@@ -61,16 +72,26 @@ interface PhoneSimulatorProps {
 
 export function PhoneSimulator({
   settings,
+  profile,
+  simDirectory,
+  threads,
+  guestMode,
+  authLoading,
+  authError,
   activeApp,
   onChangeApp,
-  userEmail,
+  onSignIn,
+  onEnterGuest,
+  onSignOut,
+  onCompleteSetup,
+  onRerunSetup,
+  onUpdateDisplayName,
+  onUpdateSettings,
   notes,
   alarms,
   contacts,
-  messages,
   events,
   photos,
-  onUpdateSettings,
   onAddNote,
   onUpdateNote,
   onDeleteNote,
@@ -80,8 +101,6 @@ export function PhoneSimulator({
   onAddContact,
   onToggleContactFavorite,
   onDeleteContact,
-  onSendMessage,
-  onDeleteMessage,
   onAddEvent,
   onDeleteEvent,
   onCapturePhoto,
@@ -94,7 +113,7 @@ export function PhoneSimulator({
   const [recentApps, setRecentApps] = useState<AppId[]>(['messages', 'camera', 'notes']);
   const [volumeHud, setVolumeHud] = useState(false);
   const [dialTarget, setDialTarget] = useState('');
-  const [msgTarget, setMsgTarget] = useState<{ name: string; phone: string } | null>(null);
+  const [msgTarget, setMsgTarget] = useState<SimDirectoryEntry | null>(null);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -107,6 +126,17 @@ export function PhoneSimulator({
       setRecentApps((prev) => [activeApp, ...prev.filter((a) => a !== activeApp)].slice(0, 6));
     }
   }, [activeApp]);
+
+  useEffect(() => {
+    // Clear transient navigation targets when signed out
+    if (!profile) {
+      setMsgTarget(null);
+      setDialTarget('');
+      setLocked(false);
+      setShadeOpen(false);
+      setRecentsOpen(false);
+    }
+  }, [profile]);
 
   const timeLabel = now.toLocaleTimeString([], {
     hour: '2-digit',
@@ -121,7 +151,9 @@ export function PhoneSimulator({
   });
 
   const finish = DEVICE_FINISHES[settings.deviceFinish];
-  const isSamsung = settings.osStyle === 'samsung';
+  const isKore = settings.osStyle === 'kore';
+  const hasSim = Boolean(profile?.phoneNumber);
+  const showSetupWizard = (!profile && !guestMode) || Boolean(profile && !profile.setupComplete);
 
   const triggerVolumeStep = (delta: number) => {
     onUpdateSettings({ volume: Math.min(100, Math.max(0, settings.volume + delta)) });
@@ -139,23 +171,33 @@ export function PhoneSimulator({
   const renderApp = () => {
     switch (activeApp) {
       case 'dialer':
-        return <DialerApp settings={settings} contacts={contacts} initialNumber={dialTarget} />;
+        return (
+          <DialerApp
+            settings={settings}
+            simPhoneNumber={profile?.phoneNumber || null}
+            contacts={contacts}
+            simDirectory={simDirectory}
+            initialNumber={dialTarget}
+          />
+        );
       case 'messages':
         return (
           <MessagesApp
             settings={settings}
-            messages={messages}
-            contacts={contacts}
+            profile={profile}
+            threads={threads}
+            simDirectory={simDirectory}
             initialRecipient={msgTarget}
-            onSendMessage={onSendMessage}
-            onDeleteMessage={onDeleteMessage}
+            onRequestSignIn={onSignIn}
           />
         );
       case 'contacts':
         return (
           <ContactsApp
             settings={settings}
+            currentUid={profile?.uid || null}
             contacts={contacts}
+            simDirectory={simDirectory}
             onAddContact={onAddContact}
             onToggleFavorite={onToggleContactFavorite}
             onDeleteContact={onDeleteContact}
@@ -163,8 +205,8 @@ export function PhoneSimulator({
               setDialTarget(phone);
               openApp('dialer');
             }}
-            onMessageContact={(c) => {
-              setMsgTarget(c);
+            onMessageUser={(recipient) => {
+              setMsgTarget(recipient);
               openApp('messages');
             }}
           />
@@ -225,8 +267,12 @@ export function PhoneSimulator({
         return (
           <SettingsApp
             settings={settings}
-            userEmail={userEmail}
+            profile={profile}
             onUpdateSettings={onUpdateSettings}
+            onUpdateDisplayName={onUpdateDisplayName}
+            onRerunSetup={onRerunSetup}
+            onSignIn={onSignIn}
+            onSignOut={onSignOut}
           />
         );
       default:
@@ -243,7 +289,7 @@ export function PhoneSimulator({
   };
 
   return (
-    <div className="relative mx-auto w-full max-w-[360px] select-none">
+    <div className="relative mx-auto w-full max-w-[374px] select-none">
       {/* Flashlight glow */}
       {settings.flashlightOn && (
         <div
@@ -270,6 +316,7 @@ export function PhoneSimulator({
       <button
         type="button"
         onClick={() => {
+          if (showSetupWizard) return;
           setShadeOpen(false);
           setRecentsOpen(false);
           setLocked((l) => !l);
@@ -282,13 +329,13 @@ export function PhoneSimulator({
       {/* Outer Phone Chassis */}
       <div
         className={`relative p-[10px] ${
-          isSamsung ? 'rounded-[38px]' : 'rounded-[46px]'
+          isKore ? 'rounded-[38px]' : 'rounded-[46px]'
         } ${finish.frameClass} ring-2 shadow-2xl transition-[border-radius,background-color] duration-200`}
       >
         {/* Inner Display Screen */}
         <div
-          className={`relative h-[680px] w-full ${
-            isSamsung ? 'rounded-[30px]' : 'rounded-[36px]'
+          className={`relative h-[min(710px,calc(100vh-44px))] min-h-[580px] w-full ${
+            isKore ? 'rounded-[30px]' : 'rounded-[36px]'
           } overflow-hidden bg-black flex flex-col`}
           style={{ filter: `brightness(${Math.max(45, settings.brightness) / 100})` }}
         >
@@ -298,14 +345,29 @@ export function PhoneSimulator({
               settings={settings}
               timeLabel={timeLabel}
               isLocked={locked}
-              lightForeground={locked || activeApp === 'home' || activeApp === 'camera' || settings.darkMode}
-              onPullDown={() => setShadeOpen((o) => !o)}
+              hasSim={hasSim}
+              lightForeground={
+                locked ||
+                (!showSetupWizard && (activeApp === 'home' || activeApp === 'camera')) ||
+                settings.darkMode
+              }
+              onPullDown={() => {
+                if (!showSetupWizard) setShadeOpen((o) => !o);
+              }}
             />
           </div>
 
           {/* Main Screen Viewport */}
           <div className="relative flex-1 overflow-hidden">
-            {locked ? (
+            {authLoading && !profile && !guestMode ? (
+              <div className="h-full bg-[#090C12] text-white flex flex-col items-center justify-center gap-3 p-6">
+                <div className="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center animate-pulse">
+                  <Smartphone className="w-6 h-6" />
+                </div>
+                <div className="font-display text-sm font-semibold tracking-tight">AuraOS</div>
+                <div className="text-[11px] text-slate-400">Starting device...</div>
+              </div>
+            ) : locked && !showSetupWizard ? (
               <LockScreen
                 settings={settings}
                 timeLabel={timeLabel}
@@ -315,23 +377,39 @@ export function PhoneSimulator({
                   if (target) onChangeApp(target);
                 }}
               />
+            ) : showSetupWizard ? (
+              <SetupWizard
+                mode={!profile ? 'welcome' : 'onboarding'}
+                profile={profile}
+                settings={settings}
+                authLoading={authLoading}
+                authError={authError}
+                onSignIn={onSignIn}
+                onEnterGuest={onEnterGuest}
+                onUpdateSettings={onUpdateSettings}
+                onCompleteSetup={onCompleteSetup}
+                onSignOut={onSignOut}
+              />
             ) : (
               renderApp()
             )}
 
             {/* Quick Settings Pull-Down Shade */}
-            <QuickSettingsShade
-              open={shadeOpen}
-              settings={settings}
-              timeLabel={timeLabel}
-              dateLabel={dateLabel}
-              onClose={() => setShadeOpen(false)}
-              onUpdateSettings={onUpdateSettings}
-              onOpenApp={openApp}
-            />
+            {!showSetupWizard && (
+              <QuickSettingsShade
+                open={shadeOpen}
+                settings={settings}
+                timeLabel={timeLabel}
+                dateLabel={dateLabel}
+                simPhoneNumber={profile?.phoneNumber || null}
+                onClose={() => setShadeOpen(false)}
+                onUpdateSettings={onUpdateSettings}
+                onOpenApp={openApp}
+              />
+            )}
 
             {/* Recents / Multitasking Switcher */}
-            {recentsOpen && !locked && (
+            {recentsOpen && !locked && !showSetupWizard && (
               <div className="absolute inset-0 z-30 bg-slate-950/92 backdrop-blur-xl text-white p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-xs font-semibold">Recent Apps</span>
@@ -393,8 +471,8 @@ export function PhoneSimulator({
             )}
           </div>
 
-          {/* Android Navigation Bar (Gestures or 3-Button) */}
-          {!locked && (
+          {/* System Navigation Bar (Gestures or 3-Button) */}
+          {!locked && !showSetupWizard && (
             <div
               className={`relative z-20 h-9 shrink-0 flex items-center justify-around px-6 ${
                 activeApp === 'home' || settings.darkMode || activeApp === 'camera'

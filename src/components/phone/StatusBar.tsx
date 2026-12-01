@@ -14,6 +14,7 @@ interface StatusBarProps {
   settings: PhoneSettingsState;
   timeLabel: string;
   isLocked: boolean;
+  hasSim: boolean;
   onPullDown: () => void;
   lightForeground?: boolean;
 }
@@ -22,10 +23,11 @@ export function StatusBar({
   settings,
   timeLabel,
   isLocked,
+  hasSim,
   onPullDown,
   lightForeground = false,
 }: StatusBarProps) {
-  const isSamsung = settings.osStyle === 'samsung';
+  const isKore = settings.osStyle === 'kore';
   const textTone = lightForeground
     ? 'text-white'
     : settings.darkMode
@@ -39,20 +41,18 @@ export function StatusBar({
       title="Open Quick Settings"
       className={`w-full h-9 px-4 flex items-center justify-between text-[11px] font-medium select-none cursor-pointer transition-colors ${textTone}`}
     >
-      {/* Left: Time (or Carrier on lock screen) */}
       <div className="flex items-center gap-1.5 min-w-0">
         <span className="font-mono tabular-nums font-semibold tracking-tight">
-          {isLocked && isSamsung ? 'Aura 5G' : timeLabel}
+          {isLocked && isKore ? (hasSim ? 'Aura 5G' : 'No SIM') : timeLabel}
         </span>
         {settings.dndEnabled && <BellOff className="w-3 h-3 opacity-85" />}
       </div>
 
-      {/* Center: Punch-hole camera */}
+      {/* Punch-hole camera */}
       <div className="w-3.5 h-3.5 rounded-full bg-black ring-1 ring-white/15 shrink-0 flex items-center justify-center">
         <div className="w-1.5 h-1.5 rounded-full bg-[#1a2238]" />
       </div>
 
-      {/* Right: Connectivity & Battery */}
       <div className="flex items-center gap-1.5 shrink-0">
         {settings.airplaneMode ? (
           <Plane className="w-3.5 h-3.5" />
@@ -64,10 +64,10 @@ export function StatusBar({
             ) : (
               <WifiOff className="w-3 h-3 opacity-60" />
             )}
-            {settings.cellularEnabled && (
+            {settings.cellularEnabled && hasSim && (
               <span className="flex items-center gap-0.5">
                 <Signal className="w-3.5 h-3.5" />
-                {!isSamsung && <span className="text-[9px] font-bold">5G</span>}
+                {!isKore && <span className="text-[9px] font-bold">5G</span>}
               </span>
             )}
           </>
@@ -76,7 +76,7 @@ export function StatusBar({
           <span className="font-mono tabular-nums text-[10px] font-semibold">
             {settings.batteryLevel}%
           </span>
-          {isSamsung ? (
+          {isKore ? (
             <span className="inline-flex items-center justify-center w-5 h-2.5 rounded-[3px] border border-current/60 p-[1px]">
               <span
                 className="h-full bg-current rounded-[1px] block"

@@ -14,11 +14,14 @@ import {
   type CallLogEntry,
   type PhoneContact,
   type PhoneSettingsState,
+  type SimDirectoryEntry,
 } from '../../../types/phone';
 
 interface DialerAppProps {
   settings: PhoneSettingsState;
+  simPhoneNumber: string | null;
   contacts: PhoneContact[];
+  simDirectory: SimDirectoryEntry[];
   initialNumber?: string;
 }
 
@@ -57,7 +60,9 @@ function playDtmf(digit: string, volume: number) {
   const freqs = DTMF_FREQS[digit];
   if (!freqs) return;
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     const gain = ctx.createGain();
@@ -75,11 +80,17 @@ function playDtmf(digit: string, volume: number) {
       ctx.close().catch(() => {});
     }, 180);
   } catch {
-    // Ignore audio context restriction
+    // Ignore audio restriction
   }
 }
 
-export function DialerApp({ settings, contacts, initialNumber = '' }: DialerAppProps) {
+export function DialerApp({
+  settings,
+  simPhoneNumber,
+  contacts,
+  simDirectory,
+  initialNumber = '',
+}: DialerAppProps) {
   const [tab, setTab] = useState<'keypad' | 'recents'>('keypad');
   const [number, setNumber] = useState(initialNumber);
   const [activeCall, setActiveCall] = useState<{ name: string; phone: string } | null>(null);
@@ -87,8 +98,7 @@ export function DialerApp({ settings, contacts, initialNumber = '' }: DialerAppP
   const [muted, setMuted] = useState(false);
   const [speaker, setSpeaker] = useState(false);
   const [callLog, setCallLog] = useState<CallLogEntry[]>([
-    { id: 'r1', name: 'Alex Rivera', phone: '+1 (415) 555-0142', type: 'incoming', timeLabel: '10:14' },
-    { id: 'r2', name: 'Maya Lin', phone: '+1 (415) 555-0198', type: 'outgoing', timeLabel: 'Yesterday' },
+    { id: 'r1', name: 'Alex Rivera', phone: '+1 (555) 204-8192', type: 'incoming', timeLabel: '10:14' },
   ]);
 
   const timerRef = useRef<number | null>(null);
@@ -115,10 +125,11 @@ export function DialerApp({ settings, contacts, initialNumber = '' }: DialerAppP
   const startCall = (targetNumber: string, targetName?: string) => {
     const clean = targetNumber.trim();
     if (!clean || settings.airplaneMode) return;
-    const matched = contacts.find(
-      (c) => c.phone.replace(/\D/g, '') === clean.replace(/\D/g, '')
-    );
-    const resolvedName = targetName || matched?.name || 'Unknown Caller';
+    const digits = clean.replace(/\D/g, '');
+    const matchedContact = contacts.find((c) => c.phone.replace(/\D/g, '') === digits);
+    const matchedSim = simDirectory.find((s) => s.phoneDigits.endsWith(digits.slice(-10)));
+    const resolvedName =
+      targetName || matchedContact?.name || matchedSim?.displayName || 'Unknown Caller';
     setActiveCall({ name: resolvedName, phone: clean });
     setCallLog((prev) => [
       {
@@ -195,24 +206,28 @@ export function DialerApp({ settings, contacts, initialNumber = '' }: DialerAppP
         isDark ? 'bg-[#0F131A] text-slate-100' : 'bg-white text-slate-900'
       }`}
     >
-      {/* Header Tabs */}
-      <div className="px-4 pt-3 pb-2 flex items-center justify-between border-b border-slate-200/70 dark:border-slate-800">
-        <h2 className="font-display text-base font-semibold">Phone</h2>
-        <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
-          {(['keypad', 'recents'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className={`px-2.5 py-1 text-[11px] font-medium rounded-md capitalize cursor-pointer transition-colors ${
-                tab === t
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              {t}
-            </button>
-          ))}
+      <div className="px-4 pt-3 pb-2 border-b border-slate-200/70 dark:border-slate-800 space-y-1.5">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-base font-semibold">Phone</h2>
+          <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
+            {(['keypad', 'recents'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded-md capitalize cursor-pointer transition-colors ${
+                  tab === t
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+          {simPhoneNumber ? `My SIM: ${simPhoneNumber}` : 'Guest Mode · No SIM'}
         </div>
       </div>
 
@@ -220,12 +235,11 @@ export function DialerApp({ settings, contacts, initialNumber = '' }: DialerAppP
         <div className="flex-1 flex flex-col justify-between p-4">
           {settings.airplaneMode && (
             <div className="text-[11px] text-amber-600 dark:text-amber-400 text-center bg-amber-500/10 rounded-lg py-1.5 px-2">
-              Airplane mode is on. Disable it in Quick Settings to place calls.
+              Airplane mode is on.
             </div>
           )}
 
-          {/* Dialed Number Display */}
-          <div className="flex items-center justify-between px-2 py-3 min-h-[52px]">
+          <div className="flex items-center justify-between px-2 py-2 min-h-[48px]">
             <input
               type="text"
               value={number}
@@ -245,7 +259,6 @@ export function DialerApp({ settings, contacts, initialNumber = '' }: DialerAppP
             )}
           </div>
 
-          {/* 3x4 Keypad */}
           <div className="grid grid-cols-3 gap-2.5 px-2">
             {KEYPAD.map((key) => (
               <button
@@ -256,7 +269,7 @@ export function DialerApp({ settings, contacts, initialNumber = '' }: DialerAppP
                   setNumber((n) => (n + key.digit).slice(0, 20));
                 }}
                 className={`h-12 flex flex-col items-center justify-center ${
-                  settings.osStyle === 'samsung' ? 'rounded-2xl' : 'rounded-full'
+                  settings.osStyle === 'kore' ? 'rounded-2xl' : 'rounded-full'
                 } bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 transition-all cursor-pointer`}
               >
                 <span className="font-mono text-lg font-semibold leading-none">{key.digit}</span>

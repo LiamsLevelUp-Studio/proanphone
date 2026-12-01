@@ -130,7 +130,7 @@ export function CalculatorApp({ settings }: { settings: PhoneSettingsState }) {
               type="button"
               onClick={() => handlePress(b)}
               className={`h-12 font-mono text-sm font-semibold ${
-                settings.osStyle === 'samsung' ? 'rounded-2xl' : 'rounded-full'
+                settings.osStyle === 'kore' ? 'rounded-2xl' : 'rounded-full'
               } active:scale-95 transition-transform cursor-pointer ${
                 isEqual
                   ? `${accent.primaryBg} text-white`

@@ -1,6 +1,6 @@
 {
-  "name": "AuraOS Android Studio",
-  "description": "Interactive Android smartphone experience with Samsung One UI and Google Pixel styles, working phone apps, and persistent user profiles.",
+  "name": "AuraOS Mobile",
+  "description": "Interactive mobile phone simulator with Luma Pure and KoreFlow styles, SIM card activation, and real-time user texting.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -1,6 +1,6 @@
-export type OsStyle = 'pixel' | 'samsung';
-export type DeviceFinish = 'obsidian' | 'porcelain' | 'titanium-blue' | 'sage';
-export type WallpaperId = 'pixel-abstract' | 'samsung-prism' | 'alpine-dusk';
+export type OsStyle = 'luma' | 'kore';
+export type DeviceFinish = 'obsidian' | 'porcelain' | 'cobalt' | 'sage';
+export type WallpaperId = 'luma-silk' | 'kore-prism' | 'alpine-dusk';
 export type AccentColor = 'sage' | 'cobalt' | 'amber' | 'slate';
 export type NavMode = 'gestures' | 'buttons';
 
@@ -45,8 +45,48 @@ export interface UserProfile extends PhoneSettingsState {
   displayName: string;
   email: string;
   bio: string;
+  phoneNumber: string;
+  phoneDigits: string;
+  setupComplete: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export interface SimDirectoryEntry {
+  phoneDigits: string;
+  phoneNumber: string;
+  uid: string;
+  displayName: string;
+  active: boolean;
+  createdAt?: unknown;
+}
+
+export interface SmsThread {
+  id: string;
+  p1Uid: string;
+  p2Uid: string;
+  p1Phone: string;
+  p2Phone: string;
+  p1Name: string;
+  p2Name: string;
+  lastText: string;
+  lastSenderUid: string;
+  lastTimestampLabel: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SmsMessage {
+  id: string;
+  threadId: string;
+  p1Uid: string;
+  p2Uid: string;
+  senderUid: string;
+  senderName: string;
+  senderPhone: string;
+  text: string;
+  timestampLabel: string;
+  createdAt?: unknown;
 }
 
 export interface PhoneNote {
@@ -63,7 +103,7 @@ export interface PhoneNote {
 export interface PhoneAlarm {
   id: string;
   ownerId: string;
-  time: string; // HH:MM
+  time: string;
   label: string;
   enabled: boolean;
   days: string[];
@@ -82,22 +122,11 @@ export interface PhoneContact {
   updatedAt?: unknown;
 }
 
-export interface PhoneMessage {
-  id: string;
-  ownerId: string;
-  contactName: string;
-  contactPhone: string;
-  sender: 'me' | 'them';
-  text: string;
-  timestampLabel: string;
-  createdAt?: unknown;
-}
-
 export interface CalendarEvent {
   id: string;
   ownerId: string;
   title: string;
-  date: string; // YYYY-MM-DD
+  date: string;
   time: string;
   createdAt?: unknown;
 }
@@ -108,7 +137,7 @@ export interface GalleryPhoto {
   title: string;
   lens: '0.5x' | '1x' | '3x';
   filter: 'natural' | 'vivid' | 'mono' | 'warm';
-  scene: 'city' | 'alpine' | 'prism' | 'pixel' | 'studio';
+  scene: 'city' | 'alpine' | 'prism' | 'luma' | 'studio';
   favorite: boolean;
   capturedLabel: string;
   createdAt?: unknown;
@@ -126,26 +155,26 @@ export const WALLPAPERS: Record<
   WallpaperId,
   { id: WallpaperId; name: string; subtitle: string; url: string; recommendedOs: OsStyle }
 > = {
-  'pixel-abstract': {
-    id: 'pixel-abstract',
-    name: 'Material Silk',
-    subtitle: 'Pixel Studio Series',
-    url: './src/assets/images/wallpaper_pixel_abstract_1796161102702.jpg',
-    recommendedOs: 'pixel',
+  'luma-silk': {
+    id: 'luma-silk',
+    name: 'Silk Horizon',
+    subtitle: 'Luma Pure Series',
+    url: './src/assets/images/wallpaper_luma_silk_1796161102702.jpg',
+    recommendedOs: 'luma',
   },
-  'samsung-prism': {
-    id: 'samsung-prism',
+  'kore-prism': {
+    id: 'kore-prism',
     name: 'Titanium Prism',
-    subtitle: 'Galaxy Flagship',
-    url: './src/assets/images/wallpaper_samsung_prism_1796161102872.jpg',
-    recommendedOs: 'samsung',
+    subtitle: 'KoreFlow Flagship',
+    url: './src/assets/images/wallpaper_kore_prism_1796161102872.jpg',
+    recommendedOs: 'kore',
   },
   'alpine-dusk': {
     id: 'alpine-dusk',
     name: 'Alpine Dusk',
     subtitle: 'Editorial Landscape',
     url: './src/assets/images/wallpaper_alpine_dusk_1796161103517.jpg',
-    recommendedOs: 'pixel',
+    recommendedOs: 'luma',
   },
 };
 
@@ -160,11 +189,11 @@ export const SCENE_IMAGES: Record<GalleryPhoto['scene'], { label: string; url: s
   },
   prism: {
     label: 'Titanium Waves',
-    url: './src/assets/images/wallpaper_samsung_prism_1796161102872.jpg',
+    url: './src/assets/images/wallpaper_kore_prism_1796161102872.jpg',
   },
-  pixel: {
+  luma: {
     label: 'Frosted Glass',
-    url: './src/assets/images/wallpaper_pixel_abstract_1796161102702.jpg',
+    url: './src/assets/images/wallpaper_luma_silk_1796161102702.jpg',
   },
   studio: {
     label: 'Studio Still Life',
@@ -190,15 +219,15 @@ export const DEVICE_FINISHES: Record<
     frameClass: 'bg-[#D9D6CE] ring-[#ECEAE4]',
     swatch: '#E5E2DA',
   },
-  'titanium-blue': {
-    id: 'titanium-blue',
-    label: 'Titanium Blue',
+  cobalt: {
+    id: 'cobalt',
+    label: 'Cobalt Alloy',
     frameClass: 'bg-[#283649] ring-[#4A5D78]',
     swatch: '#384C67',
   },
   sage: {
     id: 'sage',
-    label: 'Hazel Sage',
+    label: 'Sage Slate',
     frameClass: 'bg-[#414D44] ring-[#66776A]',
     swatch: '#57685B',
   },
@@ -227,7 +256,7 @@ export const ACCENT_PALETTES: Record<
   },
   sage: {
     id: 'sage',
-    label: 'Pixel Sage',
+    label: 'Forest Sage',
     primaryBg: 'bg-emerald-700',
     softBg: 'bg-emerald-600/15',
     textClass: 'text-emerald-700 dark:text-emerald-400',
@@ -255,13 +284,13 @@ export const ACCENT_PALETTES: Record<
 };
 
 export const FACTORY_SETTINGS: PhoneSettingsState = {
-  osStyle: 'pixel',
+  osStyle: 'luma',
   deviceFinish: 'obsidian',
-  wallpaperId: 'pixel-abstract',
+  wallpaperId: 'luma-silk',
   accentColor: 'cobalt',
   darkMode: false,
   navMode: 'gestures',
-  brightness: 92,
+  brightness: 94,
   volume: 65,
   wifiEnabled: true,
   bluetoothEnabled: true,
@@ -270,7 +299,7 @@ export const FACTORY_SETTINGS: PhoneSettingsState = {
   airplaneMode: false,
   flashlightOn: false,
   autoRotate: true,
-  batteryLevel: 88,
+  batteryLevel: 92,
   weatherCity: 'San Francisco',
   weatherUnit: 'C',
 };
@@ -279,8 +308,8 @@ export const GUEST_SAMPLE_NOTES: PhoneNote[] = [
   {
     id: 'guest-note-1',
     ownerId: 'guest',
-    title: 'Guest Mode Preview',
-    body: 'Sign in with Google to save your custom Samsung or Pixel setup, notes, alarms, messages, and camera gallery.',
+    title: 'Temporary Guest Mode',
+    body: 'Sign in during phone setup to activate your SIM card, claim your personal phone number, and text other users.',
     color: 'sage',
     pinned: true,
   },
@@ -302,29 +331,9 @@ export const GUEST_SAMPLE_CONTACTS: PhoneContact[] = [
     id: 'guest-contact-1',
     ownerId: 'guest',
     name: 'Alex Rivera',
-    phone: '+1 (415) 555-0142',
+    phone: '+1 (555) 204-8192',
     email: 'alex.rivera@example.com',
     favorite: true,
-  },
-  {
-    id: 'guest-contact-2',
-    ownerId: 'guest',
-    name: 'Maya Lin',
-    phone: '+1 (415) 555-0198',
-    email: 'maya.lin@example.com',
-    favorite: false,
-  },
-];
-
-export const GUEST_SAMPLE_MESSAGES: PhoneMessage[] = [
-  {
-    id: 'guest-msg-1',
-    ownerId: 'guest',
-    contactName: 'Alex Rivera',
-    contactPhone: '+1 (415) 555-0142',
-    sender: 'them',
-    text: 'Try switching between Pixel Material You and Samsung One UI in Settings.',
-    timestampLabel: '09:41',
   },
 ];
 
@@ -332,7 +341,7 @@ export const GUEST_SAMPLE_EVENTS: CalendarEvent[] = [
   {
     id: 'guest-evt-1',
     ownerId: 'guest',
-    title: 'Android OS Walkthrough',
+    title: 'AuraOS Tour',
     date: new Date().toISOString().slice(0, 10),
     time: '14:00',
   },

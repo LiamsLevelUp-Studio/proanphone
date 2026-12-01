@@ -1,9 +1,14 @@
+import { useEffect, useState } from 'react';
 import {
   Battery,
   Check,
+  Cpu,
   HardDrive,
+  LogIn,
+  LogOut,
   Moon,
   Palette,
+  RotateCcw,
   Smartphone,
   Sun,
   Volume2,
@@ -16,18 +21,47 @@ import {
   type DeviceFinish,
   type OsStyle,
   type PhoneSettingsState,
+  type UserProfile,
   type WallpaperId,
 } from '../../../types/phone';
 
 interface SettingsAppProps {
   settings: PhoneSettingsState;
-  userEmail: string | null;
+  profile: UserProfile | null;
   onUpdateSettings: (partial: Partial<PhoneSettingsState>) => void;
+  onUpdateDisplayName: (name: string) => void;
+  onRerunSetup: () => void;
+  onSignIn: () => void;
+  onSignOut: () => void;
 }
 
-export function SettingsApp({ settings, userEmail, onUpdateSettings }: SettingsAppProps) {
+export function SettingsApp({
+  settings,
+  profile,
+  onUpdateSettings,
+  onUpdateDisplayName,
+  onRerunSetup,
+  onSignIn,
+  onSignOut,
+}: SettingsAppProps) {
+  const [nameInput, setNameInput] = useState(profile?.displayName || '');
+  const [savedName, setSavedName] = useState(false);
+
+  useEffect(() => {
+    setNameInput(profile?.displayName || '');
+  }, [profile?.displayName]);
+
   const isDark = settings.darkMode;
   const accent = ACCENT_PALETTES[settings.accentColor];
+
+  const handleSaveName = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = nameInput.trim();
+    if (!trimmed || !profile) return;
+    onUpdateDisplayName(trimmed);
+    setSavedName(true);
+    window.setTimeout(() => setSavedName(false), 1500);
+  };
 
   return (
     <div
@@ -37,29 +71,114 @@ export function SettingsApp({ settings, userEmail, onUpdateSettings }: SettingsA
     >
       <div className="px-4 pt-3 pb-2.5 border-b border-slate-200/70 dark:border-slate-800">
         <h2 className="font-display text-base font-semibold">Settings</h2>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-          {userEmail ? `Synced to ${userEmail}` : 'Guest preview (sign in to save)'}
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+          {profile ? `Synced · ${profile.email}` : 'Temporary Guest Mode (No SIM)'}
         </p>
       </div>
 
       <div className="flex-1 overflow-y-auto phone-scroll p-3 space-y-3">
-        {/* Android Skin Style */}
+        {/* SIM Card & Account */}
+        <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <Cpu className={`w-4 h-4 ${accent.textClass}`} />
+              <span>SIM Card & Account</span>
+            </div>
+            <span
+              className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
+                profile
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+              }`}
+            >
+              {profile ? 'Aura 5G Active' : 'No SIM'}
+            </span>
+          </div>
+
+          {profile ? (
+            <div className="space-y-2.5">
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2 flex items-center justify-between">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">My Number</span>
+                <span className="font-mono text-xs font-semibold tabular-nums">
+                  {profile.phoneNumber}
+                </span>
+              </div>
+
+              <form onSubmit={handleSaveName} className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  maxLength={80}
+                  placeholder="Caller display name"
+                  className="flex-1 h-8 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold text-white ${accent.primaryBg} cursor-pointer`}
+                >
+                  {savedName ? 'Saved' : 'Save'}
+                </button>
+              </form>
+
+              <div className="grid grid-cols-2 gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={onRerunSetup}
+                  className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-medium flex items-center justify-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Re-run Setup</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="h-8 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 text-[11px] font-medium flex items-center justify-center gap-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                >
+                  <LogOut className="w-3 h-3" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Sign in to activate your SIM card, claim a personal number, and text other users.
+              </p>
+              <button
+                type="button"
+                onClick={onSignIn}
+                className={`w-full h-9 rounded-xl ${accent.primaryBg} text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer`}
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Sign In & Activate SIM</span>
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* OS Interface Style */}
         <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold">
             <Smartphone className={`w-4 h-4 ${accent.textClass}`} />
-            <span>Android Style</span>
+            <span>OS Interface Style</span>
           </div>
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                { id: 'pixel', label: 'Google Pixel', sub: 'Material You' },
-                { id: 'samsung', label: 'Samsung Galaxy', sub: 'One UI' },
+                { id: 'luma', label: 'Luma Pure', sub: 'Minimal Adaptive' },
+                { id: 'kore', label: 'KoreFlow', sub: 'Dual Prism & Edge' },
               ] as { id: OsStyle; label: string; sub: string }[]
             ).map((opt) => (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => onUpdateSettings({ osStyle: opt.id })}
+                onClick={() =>
+                  onUpdateSettings({
+                    osStyle: opt.id,
+                    wallpaperId: opt.id === 'kore' ? 'kore-prism' : 'luma-silk',
+                  })
+                }
                 className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   settings.osStyle === opt.id
                     ? `${accent.softBg} border-current ${accent.textClass}`
@@ -119,7 +238,9 @@ export function SettingsApp({ settings, userEmail, onUpdateSettings }: SettingsA
                   aria-label={`Accent ${ACCENT_PALETTES[cId].label}`}
                   onClick={() => onUpdateSettings({ accentColor: cId })}
                   className={`w-6 h-6 rounded-full cursor-pointer ${
-                    settings.accentColor === cId ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white' : ''
+                    settings.accentColor === cId
+                      ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white'
+                      : ''
                   }`}
                   style={{ backgroundColor: ACCENT_PALETTES[cId].hex }}
                 />
@@ -137,7 +258,9 @@ export function SettingsApp({ settings, userEmail, onUpdateSettings }: SettingsA
                   aria-label={`Finish ${DEVICE_FINISHES[fId].label}`}
                   onClick={() => onUpdateSettings({ deviceFinish: fId })}
                   className={`w-6 h-6 rounded-full border border-slate-300 dark:border-slate-700 cursor-pointer ${
-                    settings.deviceFinish === fId ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white' : ''
+                    settings.deviceFinish === fId
+                      ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white'
+                      : ''
                   }`}
                   style={{ backgroundColor: DEVICE_FINISHES[fId].swatch }}
                 />
@@ -232,7 +355,7 @@ export function SettingsApp({ settings, userEmail, onUpdateSettings }: SettingsA
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
               <HardDrive className="w-3.5 h-3.5" />
-              Storage Used
+              AuraOS Build
             </span>
             <span className="font-mono tabular-nums font-semibold">42.6 / 256 GB</span>
           </div>
