@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, ChevronRight, Cpu, Moon, Palette, Smartphone, Sun } from 'lucide-react';
 import {
   ACCENT_PALETTES,
@@ -40,9 +40,16 @@ export function SetupWizard({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [nameInput, setNameInput] = useState(profile?.displayName || '');
   const [finishing, setFinishing] = useState(false);
+  const [setupError, setSetupError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (profile?.displayName && !nameInput) {
+      setNameInput(profile.displayName);
+    }
+  }, [profile?.displayName]);
 
   const isDark = settings.darkMode;
-  const accent = ACCENT_PALETTES[settings.accentColor];
+  const accent = ACCENT_PALETTES[settings.accentColor] ?? ACCENT_PALETTES.cobalt;
 
   if (mode === 'welcome') {
     return (
@@ -326,6 +333,12 @@ export function SetupWizard({
         )}
       </div>
 
+      {setupError && (
+        <div className="mb-2 rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-[11px] text-rose-600 dark:text-rose-400 text-center">
+          {setupError}
+        </div>
+      )}
+
       {/* Bottom Wizard Navigation */}
       <div className="flex items-center justify-between gap-2 pt-2">
         {step > 1 ? (
@@ -354,9 +367,13 @@ export function SetupWizard({
             type="button"
             disabled={finishing}
             onClick={async () => {
+              setSetupError(null);
               setFinishing(true);
               try {
                 await onCompleteSetup(resolvedName.trim() || 'Aura User');
+              } catch (err) {
+                console.error('Setup completion failed:', err);
+                setSetupError('Could not save phone setup. Please try again.');
               } finally {
                 setFinishing(false);
               }

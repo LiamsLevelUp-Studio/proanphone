@@ -150,7 +150,7 @@ export function PhoneSimulator({
     day: 'numeric',
   });
 
-  const finish = DEVICE_FINISHES[settings.deviceFinish];
+  const finish = DEVICE_FINISHES[settings.deviceFinish] ?? DEVICE_FINISHES.obsidian;
   const isKore = settings.osStyle === 'kore';
   const hasSim = Boolean(profile?.phoneNumber);
   const showSetupWizard = (!profile && !guestMode) || Boolean(profile && !profile.setupComplete);

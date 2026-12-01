@@ -36,7 +36,7 @@ export function QuickSettingsShade({
   onOpenApp,
 }: QuickSettingsShadeProps) {
   const isKore = settings.osStyle === 'kore';
-  const accent = ACCENT_PALETTES[settings.accentColor];
+  const accent = ACCENT_PALETTES[settings.accentColor] ?? ACCENT_PALETTES.cobalt;
 
   const tiles = [
     {

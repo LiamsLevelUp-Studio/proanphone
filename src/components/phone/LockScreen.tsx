@@ -10,7 +10,7 @@ interface LockScreenProps {
 
 export function LockScreen({ settings, timeLabel, dateLabel, onUnlock }: LockScreenProps) {
   const isKore = settings.osStyle === 'kore';
-  const wallpaper = WALLPAPERS[settings.wallpaperId];
+  const wallpaper = WALLPAPERS[settings.wallpaperId] ?? WALLPAPERS['luma-silk'];
   const [hours, minutes] = timeLabel.split(':');
 
   return (

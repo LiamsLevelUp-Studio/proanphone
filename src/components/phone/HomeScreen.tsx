@@ -69,9 +69,9 @@ export function HomeScreen({
   const [query, setQuery] = useState('');
 
   const isKore = settings.osStyle === 'kore';
-  const wallpaper = WALLPAPERS[settings.wallpaperId];
-  const accent = ACCENT_PALETTES[settings.accentColor];
-  const nextAlarm = alarms.find((a) => a.enabled);
+  const wallpaper = WALLPAPERS[settings.wallpaperId] ?? WALLPAPERS['luma-silk'];
+  const accent = ACCENT_PALETTES[settings.accentColor] ?? ACCENT_PALETTES.cobalt;
+  const nextAlarm = Array.isArray(alarms) ? alarms.find((a) => a.enabled) : undefined;
   const gridApps = ALL_APPS.filter((a) => !DOCK_IDS.includes(a.id));
   const dockApps = ALL_APPS.filter((a) => DOCK_IDS.includes(a.id));
 

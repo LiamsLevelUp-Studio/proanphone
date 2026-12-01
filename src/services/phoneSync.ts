@@ -17,6 +17,7 @@ import {
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   FACTORY_SETTINGS,
+  normalizePhoneSettings,
   type CalendarEvent,
   type GalleryPhoto,
   type PhoneAlarm,
@@ -161,23 +162,110 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
   }
 
   if (snap.exists()) {
-    const data = snap.data() as UserProfile;
-    // Ensure SIM entry exists even for legacy profile records
-    if (data.phoneDigits && data.phoneNumber) {
-      const simRef = doc(db, 'simDirectory', data.phoneDigits);
-      const simSnap = await getDoc(simRef).catch(() => null);
-      if (!simSnap || !simSnap.exists()) {
-        await setDoc(simRef, {
-          phoneDigits: data.phoneDigits,
-          phoneNumber: data.phoneNumber,
+    const raw = snap.data() as Partial<UserProfile> & Record<string, unknown>;
+    const normalizedSettings = normalizePhoneSettings(raw);
+    const displayName = (
+      typeof raw.displayName === 'string' && raw.displayName.trim()
+        ? raw.displayName
+        : user.displayName || user.email?.split('@')[0] || 'Aura User'
+    )
+      .trim()
+      .slice(0, 80);
+    const email = (
+      typeof raw.email === 'string' && raw.email.length >= 3
+        ? raw.email
+        : user.email || 'user@example.com'
+    ).slice(0, 160);
+    const bio =
+      typeof raw.bio === 'string' ? raw.bio.slice(0, 240) : 'Activated Aura SIM card.';
+
+    const hasValidSim =
+      typeof raw.phoneNumber === 'string' &&
+      raw.phoneNumber.trim().length > 0 &&
+      typeof raw.phoneDigits === 'string' &&
+      /^[0-9]+$/.test(raw.phoneDigits);
+
+    if (!hasValidSim) {
+      // Migrate legacy profile created prior to SIM & setupComplete schema
+      const { phoneDigits, phoneNumber } = await allocateUniqueSimNumber(user.uid);
+      const migratedProfile: UserProfile = {
+        uid: user.uid,
+        displayName,
+        email,
+        bio,
+        phoneNumber,
+        phoneDigits,
+        setupComplete: false,
+        ...normalizedSettings,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      try {
+        await deleteDoc(userRef);
+        const batch = writeBatch(db);
+        batch.set(userRef, migratedProfile);
+        batch.set(doc(db, 'simDirectory', phoneDigits), {
+          phoneDigits,
+          phoneNumber,
           uid: user.uid,
-          displayName: data.displayName || 'Aura User',
+          displayName,
           active: true,
           createdAt: serverTimestamp(),
-        }).catch(() => {});
+        });
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, userPath);
       }
+
+      return migratedProfile;
     }
-    return data;
+
+    const phoneDigits = raw.phoneDigits as string;
+    const phoneNumber = raw.phoneNumber as string;
+    const needsSettingsRepair =
+      typeof raw.setupComplete !== 'boolean' ||
+      raw.osStyle !== normalizedSettings.osStyle ||
+      raw.deviceFinish !== normalizedSettings.deviceFinish ||
+      raw.wallpaperId !== normalizedSettings.wallpaperId ||
+      raw.accentColor !== normalizedSettings.accentColor;
+
+    const cleanProfile: UserProfile = {
+      uid: user.uid,
+      displayName,
+      email,
+      bio,
+      phoneNumber,
+      phoneDigits,
+      setupComplete: typeof raw.setupComplete === 'boolean' ? raw.setupComplete : false,
+      ...normalizedSettings,
+      createdAt: raw.createdAt,
+      updatedAt: raw.updatedAt,
+    };
+
+    if (needsSettingsRepair) {
+      await updateDoc(userRef, {
+        ...normalizedSettings,
+        setupComplete: cleanProfile.setupComplete,
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+
+    // Ensure SIM entry exists
+    const simRef = doc(db, 'simDirectory', phoneDigits);
+    const simSnap = await getDoc(simRef).catch(() => null);
+    if (!simSnap || !simSnap.exists()) {
+      await setDoc(simRef, {
+        phoneDigits,
+        phoneNumber,
+        uid: user.uid,
+        displayName,
+        active: true,
+        createdAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+
+    return cleanProfile;
   }
 
   const displayName = (user.displayName || user.email?.split('@')[0] || 'Aura User')
@@ -415,7 +503,20 @@ export function subscribeUserPhoneData(
       doc(db, 'users', uid),
       (snap) => {
         if (snap.exists()) {
-          callbacks.onProfile(snap.data() as UserProfile);
+          const raw = snap.data() as Partial<UserProfile> & Record<string, unknown>;
+          const normalized = normalizePhoneSettings(raw);
+          callbacks.onProfile({
+            uid: typeof raw.uid === 'string' ? raw.uid : uid,
+            displayName: typeof raw.displayName === 'string' ? raw.displayName : 'Aura User',
+            email: typeof raw.email === 'string' ? raw.email : '',
+            bio: typeof raw.bio === 'string' ? raw.bio : '',
+            phoneNumber: typeof raw.phoneNumber === 'string' ? raw.phoneNumber : '',
+            phoneDigits: typeof raw.phoneDigits === 'string' ? raw.phoneDigits : '',
+            setupComplete: Boolean(raw.setupComplete),
+            ...normalized,
+            createdAt: raw.createdAt,
+            updatedAt: raw.updatedAt,
+          });
         }
       },
       (error) => handleFirestoreError(error, OperationType.GET, `users/${uid}`)

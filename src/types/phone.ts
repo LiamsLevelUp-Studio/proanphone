@@ -359,3 +359,79 @@ export const GUEST_SAMPLE_PHOTOS: GalleryPhoto[] = [
     capturedLabel: 'Today · 17:42',
   },
 ];
+
+export function normalizePhoneSettings(raw: Partial<Record<string, unknown>> | null | undefined): PhoneSettingsState {
+  const src = raw ?? {};
+
+  const osStyle: OsStyle =
+    src.osStyle === 'kore' || src.osStyle === 'samsung' ? 'kore' : 'luma';
+
+  let deviceFinish: DeviceFinish = FACTORY_SETTINGS.deviceFinish;
+  if (
+    src.deviceFinish === 'obsidian' ||
+    src.deviceFinish === 'porcelain' ||
+    src.deviceFinish === 'cobalt' ||
+    src.deviceFinish === 'sage'
+  ) {
+    deviceFinish = src.deviceFinish;
+  } else if (src.deviceFinish === 'titanium-blue') {
+    deviceFinish = 'cobalt';
+  } else if (src.deviceFinish === 'hazel') {
+    deviceFinish = 'sage';
+  }
+
+  let wallpaperId: WallpaperId = osStyle === 'kore' ? 'kore-prism' : 'luma-silk';
+  if (
+    src.wallpaperId === 'luma-silk' ||
+    src.wallpaperId === 'kore-prism' ||
+    src.wallpaperId === 'alpine-dusk'
+  ) {
+    wallpaperId = src.wallpaperId;
+  } else if (src.wallpaperId === 'samsung-prism') {
+    wallpaperId = 'kore-prism';
+  }
+
+  const accentColor: AccentColor =
+    src.accentColor === 'sage' ||
+    src.accentColor === 'cobalt' ||
+    src.accentColor === 'amber' ||
+    src.accentColor === 'slate'
+      ? src.accentColor
+      : FACTORY_SETTINGS.accentColor;
+
+  const clampNum = (v: unknown, min: number, max: number, fallback: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
+
+  return {
+    osStyle,
+    deviceFinish,
+    wallpaperId,
+    accentColor,
+    darkMode: typeof src.darkMode === 'boolean' ? src.darkMode : FACTORY_SETTINGS.darkMode,
+    navMode: src.navMode === 'buttons' ? 'buttons' : 'gestures',
+    brightness: clampNum(src.brightness, 10, 100, FACTORY_SETTINGS.brightness),
+    volume: clampNum(src.volume, 0, 100, FACTORY_SETTINGS.volume),
+    wifiEnabled: typeof src.wifiEnabled === 'boolean' ? src.wifiEnabled : FACTORY_SETTINGS.wifiEnabled,
+    bluetoothEnabled:
+      typeof src.bluetoothEnabled === 'boolean'
+        ? src.bluetoothEnabled
+        : FACTORY_SETTINGS.bluetoothEnabled,
+    cellularEnabled:
+      typeof src.cellularEnabled === 'boolean'
+        ? src.cellularEnabled
+        : FACTORY_SETTINGS.cellularEnabled,
+    dndEnabled: typeof src.dndEnabled === 'boolean' ? src.dndEnabled : FACTORY_SETTINGS.dndEnabled,
+    airplaneMode:
+      typeof src.airplaneMode === 'boolean' ? src.airplaneMode : FACTORY_SETTINGS.airplaneMode,
+    flashlightOn:
+      typeof src.flashlightOn === 'boolean' ? src.flashlightOn : FACTORY_SETTINGS.flashlightOn,
+    autoRotate: typeof src.autoRotate === 'boolean' ? src.autoRotate : FACTORY_SETTINGS.autoRotate,
+    batteryLevel: clampNum(src.batteryLevel, 1, 100, FACTORY_SETTINGS.batteryLevel),
+    weatherCity:
+      typeof src.weatherCity === 'string' && src.weatherCity.trim().length > 0
+        ? src.weatherCity.trim().slice(0, 60)
+        : FACTORY_SETTINGS.weatherCity,
+    weatherUnit: src.weatherUnit === 'F' ? 'F' : 'C',
+  };
+}
+

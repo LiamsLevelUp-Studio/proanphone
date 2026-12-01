@@ -27,6 +27,7 @@ import {
   GUEST_SAMPLE_EVENTS,
   GUEST_SAMPLE_NOTES,
   GUEST_SAMPLE_PHOTOS,
+  normalizePhoneSettings,
   type AppId,
   type CalendarEvent,
   type GalleryPhoto,
@@ -96,51 +97,15 @@ export default function App() {
 
       try {
         const ensured = await ensureUserProfile(nextUser);
-        setProfile(ensured);
-        setSettings({
-          osStyle: ensured.osStyle,
-          deviceFinish: ensured.deviceFinish,
-          wallpaperId: ensured.wallpaperId,
-          accentColor: ensured.accentColor,
-          darkMode: ensured.darkMode,
-          navMode: ensured.navMode,
-          brightness: ensured.brightness,
-          volume: ensured.volume,
-          wifiEnabled: ensured.wifiEnabled,
-          bluetoothEnabled: ensured.bluetoothEnabled,
-          cellularEnabled: ensured.cellularEnabled,
-          dndEnabled: ensured.dndEnabled,
-          airplaneMode: ensured.airplaneMode,
-          flashlightOn: ensured.flashlightOn,
-          autoRotate: ensured.autoRotate,
-          batteryLevel: ensured.batteryLevel,
-          weatherCity: ensured.weatherCity,
-          weatherUnit: ensured.weatherUnit,
-        });
+        const normalizedEnsured = normalizePhoneSettings(ensured as unknown as Record<string, unknown>);
+        setProfile({ ...ensured, ...normalizedEnsured });
+        setSettings(normalizedEnsured);
 
         unsubRef.current = subscribeUserPhoneData(nextUser.uid, {
           onProfile: (p) => {
-            setProfile(p);
-            setSettings({
-              osStyle: p.osStyle,
-              deviceFinish: p.deviceFinish,
-              wallpaperId: p.wallpaperId,
-              accentColor: p.accentColor,
-              darkMode: p.darkMode,
-              navMode: p.navMode,
-              brightness: p.brightness,
-              volume: p.volume,
-              wifiEnabled: p.wifiEnabled,
-              bluetoothEnabled: p.bluetoothEnabled,
-              cellularEnabled: p.cellularEnabled,
-              dndEnabled: p.dndEnabled,
-              airplaneMode: p.airplaneMode,
-              flashlightOn: p.flashlightOn,
-              autoRotate: p.autoRotate,
-              batteryLevel: p.batteryLevel,
-              weatherCity: p.weatherCity,
-              weatherUnit: p.weatherUnit,
-            });
+            const normalizedProfile = normalizePhoneSettings(p as unknown as Record<string, unknown>);
+            setProfile({ ...p, ...normalizedProfile });
+            setSettings(normalizedProfile);
           },
           onSimDirectory: setSimDirectory,
           onThreads: setThreads,
@@ -196,16 +161,20 @@ export default function App() {
 
   const handleCompleteSetup = async (displayName: string) => {
     if (!user) return;
+    const cleanSettings = normalizePhoneSettings(settings as unknown as Record<string, unknown>);
     await updateUserProfile(
       user.uid,
       {
         displayName,
         setupComplete: true,
-        ...settings,
+        ...cleanSettings,
       },
       profile?.phoneDigits
     );
-    setProfile((prev) => (prev ? { ...prev, displayName, setupComplete: true } : prev));
+    setSettings(cleanSettings);
+    setProfile((prev) =>
+      prev ? { ...prev, ...cleanSettings, displayName, setupComplete: true } : prev
+    );
     setActiveApp('home');
   };
 
