@@ -47,8 +47,19 @@ import {
 } from './types/phone';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PhoneSimulator } from './components/phone/PhoneSimulator';
+import { MobilePhotoSender } from './components/phone/MobilePhotoSender';
 
 export default function App() {
+  const [sendMode, setSendMode] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('send') === '1';
+  });
+  const [initialSendTarget] = useState<'both' | 'home' | 'lock' | 'photos'>(() => {
+    if (typeof window === 'undefined') return 'both';
+    const t = new URLSearchParams(window.location.search).get('target');
+    return t === 'home' || t === 'lock' || t === 'photos' ? t : 'both';
+  });
+
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -344,6 +355,25 @@ export default function App() {
     }
   };
 
+  const handleRemoteSendPhoto = async (
+    photo: Omit<GalleryPhoto, 'id' | 'ownerId' | 'createdAt'>
+  ) => {
+    if (!user) throw new Error('Sign in required');
+    const photoId = `photo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`.replace(
+      /[^a-zA-Z0-9_-]/g,
+      ''
+    );
+    await createGalleryPhoto(user.uid, photo, photoId);
+    const savedPhoto: GalleryPhoto = {
+      ...photo,
+      id: photoId,
+      ownerId: user.uid,
+    };
+    localPhotosRef.current = [savedPhoto, ...localPhotosRef.current.filter((p) => p.id !== photoId)];
+    setPhotos((prev) => [savedPhoto, ...prev.filter((p) => p.id !== photoId)]);
+    saveLocalPhoto(user.uid, savedPhoto).catch(() => {});
+  };
+
   const handleTogglePhotoFav = (id: string, favorite: boolean) => {
     const scope = user ? user.uid : 'guest';
     localPhotosRef.current = localPhotosRef.current.map((p) =>
@@ -368,6 +398,30 @@ export default function App() {
       removeGalleryPhoto(user.uid, id).catch(() => {});
     }
   };
+
+  if (sendMode) {
+    return (
+      <ErrorBoundary>
+        <MobilePhotoSender
+          profile={profile}
+          authLoading={authLoading}
+          authError={authError}
+          initialTarget={initialSendTarget}
+          onSignIn={handleSignIn}
+          onSendPhoto={handleRemoteSendPhoto}
+          onBackToPhone={() => {
+            if (typeof window !== 'undefined') {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('send');
+              url.searchParams.delete('target');
+              window.history.replaceState({}, '', url.toString());
+            }
+            setSendMode(false);
+          }}
+        />
+      </ErrorBoundary>
+    );
+  }
 
   return (
     <ErrorBoundary>

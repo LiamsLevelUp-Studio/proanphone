@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AppWindow,
   ArrowLeft,
@@ -21,6 +21,7 @@ import {
   Palette,
   Phone,
   Plane,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Search,
@@ -36,6 +37,8 @@ import {
 } from 'lucide-react';
 import type { DevicePreferences } from '../../../hooks/useDevicePreferences';
 import type { RealNetworkStatus } from '../../../hooks/useRealNetworkStatus';
+import { compressImageFileToDataUrl } from '../../../utils/imageImport';
+import { RealPhoneTransferModal } from '../RealPhoneTransferModal';
 import {
   ACCENT_PALETTES,
   DEVICE_FINISHES,
@@ -84,6 +87,7 @@ interface SettingsAppProps {
   onUpdateDisplayName: (name: string) => void;
   onRerunSetup: () => void;
   onOpenApp: (app: AppId) => void;
+  onCapturePhoto?: (photo: Omit<GalleryPhoto, 'id' | 'ownerId' | 'createdAt'>) => void;
   onSignIn: () => void;
   onSignOut: () => void;
 }
@@ -167,30 +171,6 @@ function playRingtonePreview(name: DevicePreferences['ringtone'], volume: number
   }
 }
 
-async function compressWallpaperImage(file: File): Promise<string> {
-  const objUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Invalid image'));
-      el.src = objUrl;
-    });
-    const maxEdge = 900;
-    const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
-    const width = Math.max(1, Math.round(img.width * scale));
-    const height = Math.max(1, Math.round(img.height * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas unavailable');
-    ctx.drawImage(img, 0, 0, width, height);
-    return canvas.toDataURL('image/jpeg', 0.8);
-  } finally {
-    URL.revokeObjectURL(objUrl);
-  }
-}
 
 function AndroidSwitch({
   checked,
@@ -236,6 +216,7 @@ export function SettingsApp({
   onUpdateDisplayName,
   onRerunSetup,
   onOpenApp,
+  onCapturePhoto,
   onSignIn,
   onSignOut,
 }: SettingsAppProps) {
@@ -251,7 +232,8 @@ export function SettingsApp({
   const [devToast, setDevToast] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [wallpaperTarget, setWallpaperTarget] = useState<'both' | 'home' | 'lock'>('both');
-  const wallpaperUploadRef = useRef<HTMLInputElement | null>(null);
+  const [phoneImportOpen, setPhoneImportOpen] = useState(false);
+  const [wallpaperNotice, setWallpaperNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setNameInput(profile?.displayName || '');
@@ -291,19 +273,41 @@ export function SettingsApp({
     window.setTimeout(() => setSavedName(false), 1500);
   };
 
+  const applyUploadedPhoto = (dataUrl: string, fileName: string, target: 'both' | 'home' | 'lock') => {
+    onCapturePhoto?.({
+      title: fileName || 'Wallpaper Photo',
+      lens: '1x',
+      filter: 'natural',
+      scene: 'upload',
+      favorite: false,
+      capturedLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      imageData: dataUrl,
+    });
+    onUpdatePrefs({
+      customWallpaperMode: 'photo',
+      ...(target === 'home' || target === 'both' ? { homePhotoUrl: dataUrl } : {}),
+      ...(target === 'lock' || target === 'both' ? { lockPhotoUrl: dataUrl } : {}),
+    });
+    setWallpaperNotice(
+      target === 'both'
+        ? 'Applied to Home & Lock screen!'
+        : target === 'home'
+          ? 'Applied to Home screen!'
+          : 'Applied to Lock screen!'
+    );
+    window.setTimeout(() => setWallpaperNotice(null), 2600);
+  };
+
   const handleUploadWallpaper = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
-      const dataUrl = await compressWallpaperImage(file);
-      onUpdatePrefs({
-        customWallpaperMode: 'photo',
-        ...(wallpaperTarget === 'home' || wallpaperTarget === 'both' ? { homePhotoUrl: dataUrl } : {}),
-        ...(wallpaperTarget === 'lock' || wallpaperTarget === 'both' ? { lockPhotoUrl: dataUrl } : {}),
-      });
+      const dataUrl = await compressImageFileToDataUrl(file);
+      const cleanName = file.name.replace(/\.[^.]+$/, '').slice(0, 48) || 'Wallpaper Photo';
+      applyUploadedPhoto(dataUrl, cleanName, wallpaperTarget);
     } catch {
-      // Ignore invalid upload
+      setWallpaperNotice('Could not read that image. Try a JPG or PNG photo.');
     }
   };
 
@@ -513,7 +517,7 @@ export function SettingsApp({
 
   return (
     <div
-      className={`h-full flex flex-col ${
+      className={`relative h-full flex flex-col ${
         isDark ? 'bg-[#0C0F16] text-slate-100' : 'bg-[#F2F4F8] text-slate-900'
       }`}
     >
@@ -1470,21 +1474,35 @@ export function SettingsApp({
                 ))}
               </div>
 
-              <input
-                ref={wallpaperUploadRef}
-                type="file"
-                accept="image/*"
-                onChange={handleUploadWallpaper}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => wallpaperUploadRef.current?.click()}
-                className={`w-full h-9 rounded-xl ${accent.softBg} ${accent.textClass} text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer`}
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Upload Custom Wallpaper</span>
-              </button>
+              <div className="space-y-2">
+                <label
+                  className={`w-full h-10 rounded-xl ${accent.primaryBg} text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer`}
+                >
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadWallpaper}
+                    className="sr-only"
+                  />
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Choose Photo from This Device</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setPhoneImportOpen(true)}
+                  className={`w-full h-10 rounded-xl ${accent.softBg} ${accent.textClass} text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer`}
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>Send from Real Phone (Android / iPhone)</span>
+                </button>
+
+                {wallpaperNotice && (
+                  <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 py-1.5 px-3 text-[11px] font-medium text-emerald-600 dark:text-emerald-300 text-center">
+                    {wallpaperNotice}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Built-in Photographic Wallpapers */}
@@ -2131,6 +2149,27 @@ export function SettingsApp({
           </div>
         )}
       </div>
+
+      <RealPhoneTransferModal
+        open={phoneImportOpen}
+        isDark={isDark}
+        isSignedIn={Boolean(profile)}
+        accentBg={accent.primaryBg}
+        target={wallpaperTarget}
+        photos={photos}
+        onClose={() => setPhoneImportOpen(false)}
+        onImportPhoto={applyUploadedPhoto}
+        onReceiveRemoteWallpaper={(imageUrl, target) => {
+          onUpdatePrefs({
+            customWallpaperMode: 'photo',
+            ...(target === 'home' || target === 'both' ? { homePhotoUrl: imageUrl } : {}),
+            ...(target === 'lock' || target === 'both' ? { lockPhotoUrl: imageUrl } : {}),
+          });
+          setWallpaperNotice('Received photo from real phone & set as wallpaper!');
+          window.setTimeout(() => setWallpaperNotice(null), 2600);
+        }}
+        onSignIn={onSignIn}
+      />
     </div>
   );
 }

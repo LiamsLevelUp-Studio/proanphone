@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  loadCustomWallpaperImages,
+  saveCustomWallpaperImage,
+} from '../services/localPhotoStore';
 import type { OsStyle } from '../types/phone';
 
 export interface DevicePreferences {
@@ -115,36 +119,68 @@ export function useDevicePreferences(profileUid: string | null, osStyle: OsStyle
   );
 
   useEffect(() => {
+    let active = true;
+    const scope = profileUid || 'guest';
     const defaults = createDefaultDevicePreferences(osStyle);
+    let initial = defaults;
     try {
       const raw = window.localStorage.getItem(getStorageKey(profileUid));
-      if (!raw) {
-        setPrefs(defaults);
-        return;
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<DevicePreferences>;
+        initial = {
+          ...defaults,
+          ...parsed,
+          appCachesMb: {
+            ...DEFAULT_APP_CACHES_MB,
+            ...(parsed.appCachesMb || {}),
+          },
+          connectedBluetoothDevices: Array.isArray(parsed.connectedBluetoothDevices)
+            ? parsed.connectedBluetoothDevices
+            : defaults.connectedBluetoothDevices,
+        };
       }
-      const parsed = JSON.parse(raw) as Partial<DevicePreferences>;
-      setPrefs({
-        ...defaults,
-        ...parsed,
-        appCachesMb: {
-          ...DEFAULT_APP_CACHES_MB,
-          ...(parsed.appCachesMb || {}),
-        },
-        connectedBluetoothDevices: Array.isArray(parsed.connectedBluetoothDevices)
-          ? parsed.connectedBluetoothDevices
-          : defaults.connectedBluetoothDevices,
-      });
     } catch {
-      setPrefs(defaults);
+      initial = defaults;
     }
+    setPrefs(initial);
+
+    loadCustomWallpaperImages(scope).then((walls) => {
+      if (!active) return;
+      if (walls.homePhotoUrl || walls.lockPhotoUrl) {
+        setPrefs((prev) => ({
+          ...prev,
+          homePhotoUrl: walls.homePhotoUrl || prev.homePhotoUrl,
+          lockPhotoUrl: walls.lockPhotoUrl || prev.lockPhotoUrl,
+        }));
+      }
+    });
+
+    return () => {
+      active = false;
+    };
   }, [profileUid]);
 
   const updatePrefs = useCallback(
     (partial: Partial<DevicePreferences> | ((prev: DevicePreferences) => DevicePreferences)) => {
+      const scope = profileUid || 'guest';
       setPrefs((prev) => {
         const next = typeof partial === 'function' ? partial(prev) : { ...prev, ...partial };
+        if (next.homePhotoUrl !== prev.homePhotoUrl) {
+          saveCustomWallpaperImage(scope, 'home', next.homePhotoUrl).catch(() => {});
+        }
+        if (next.lockPhotoUrl !== prev.lockPhotoUrl) {
+          saveCustomWallpaperImage(scope, 'lock', next.lockPhotoUrl).catch(() => {});
+        }
         try {
-          window.localStorage.setItem(getStorageKey(profileUid), JSON.stringify(next));
+          const toStore: Partial<DevicePreferences> = { ...next };
+          // Keep large image data URLs in IndexedDB rather than localStorage
+          if (toStore.homePhotoUrl && toStore.homePhotoUrl.startsWith('data:')) {
+            toStore.homePhotoUrl = null;
+          }
+          if (toStore.lockPhotoUrl && toStore.lockPhotoUrl.startsWith('data:')) {
+            toStore.lockPhotoUrl = null;
+          }
+          window.localStorage.setItem(getStorageKey(profileUid), JSON.stringify(toStore));
         } catch {
           // Ignore storage quota errors cleanly
         }
@@ -155,8 +191,11 @@ export function useDevicePreferences(profileUid: string | null, osStyle: OsStyle
   );
 
   const resetPrefs = useCallback(() => {
+    const scope = profileUid || 'guest';
     const fresh = createDefaultDevicePreferences(osStyle);
     setPrefs(fresh);
+    saveCustomWallpaperImage(scope, 'home', null).catch(() => {});
+    saveCustomWallpaperImage(scope, 'lock', null).catch(() => {});
     try {
       window.localStorage.removeItem(getStorageKey(profileUid));
     } catch {

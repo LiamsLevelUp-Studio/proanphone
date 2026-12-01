@@ -121,3 +121,60 @@ export async function deleteLocalPhoto(scope: string, photoId: string): Promise<
     // Ignore
   }
 }
+
+export async function saveCustomWallpaperImage(
+  scope: string,
+  slot: 'home' | 'lock',
+  dataUrl: string | null
+): Promise<void> {
+  const wallScope = `__wallpaper_${scope}`;
+  const id = `slot_${slot}`;
+  try {
+    const db = await openPhotoDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      if (!dataUrl) {
+        const req = store.delete(makeKey(wallScope, id));
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+        return;
+      }
+      const record: StoredPhotoRecord = {
+        key: makeKey(wallScope, id),
+        scope: wallScope,
+        orderTs: Date.now(),
+        photo: {
+          id,
+          ownerId: scope,
+          title: slot,
+          lens: '1x',
+          filter: 'natural',
+          scene: 'upload',
+          favorite: false,
+          capturedLabel: slot,
+          imageData: dataUrl,
+        },
+      };
+      const req = store.put(record);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function loadCustomWallpaperImages(
+  scope: string
+): Promise<{ homePhotoUrl: string | null; lockPhotoUrl: string | null }> {
+  try {
+    const records = await loadLocalPhotos(`__wallpaper_${scope}`);
+    const home = records.find((r) => r.id === 'slot_home')?.imageData || null;
+    const lock = records.find((r) => r.id === 'slot_lock')?.imageData || null;
+    return { homePhotoUrl: home, lockPhotoUrl: lock };
+  } catch {
+    return { homePhotoUrl: null, lockPhotoUrl: null };
+  }
+}
+

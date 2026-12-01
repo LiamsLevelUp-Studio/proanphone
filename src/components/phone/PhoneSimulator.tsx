@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Circle, Smartphone, Square, X } from 'lucide-react';
 import {
   DEVICE_FINISHES,
@@ -166,6 +166,36 @@ export function PhoneSimulator({
   const network = useRealNetworkStatus(phoneRadioOnline, settings.weatherCity);
   const showSetupWizard = (!profile && !guestMode) || Boolean(profile && !profile.setupComplete);
 
+  const seenPhotoIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!profile) {
+      seenPhotoIdsRef.current = null;
+      return;
+    }
+    if (seenPhotoIdsRef.current === null) {
+      seenPhotoIdsRef.current = new Set(photos.map((p) => p.id));
+      return;
+    }
+    for (const p of photos) {
+      if (!seenPhotoIdsRef.current.has(p.id)) {
+        seenPhotoIdsRef.current.add(p.id);
+        if (p.imageData && p.capturedLabel?.startsWith('Wall:')) {
+          const target =
+            p.capturedLabel === 'Wall:Home'
+              ? 'home'
+              : p.capturedLabel === 'Wall:Lock'
+                ? 'lock'
+                : 'both';
+          updatePrefs({
+            customWallpaperMode: 'photo',
+            ...(target === 'home' || target === 'both' ? { homePhotoUrl: p.imageData } : {}),
+            ...(target === 'lock' || target === 'both' ? { lockPhotoUrl: p.imageData } : {}),
+          });
+        }
+      }
+    }
+  }, [photos, profile, updatePrefs]);
+
   const triggerVolumeStep = (delta: number) => {
     onUpdateSettings({ volume: Math.min(100, Math.max(0, settings.volume + delta)) });
     setVolumeHud(true);
@@ -247,6 +277,7 @@ export function PhoneSimulator({
           <GalleryApp
             settings={settings}
             photos={photos}
+            isSignedIn={Boolean(profile)}
             onCapturePhoto={onCapturePhoto}
             onToggleFavorite={onTogglePhotoFavorite}
             onDeletePhoto={onDeletePhoto}
@@ -258,6 +289,7 @@ export function PhoneSimulator({
               })
             }
             onOpenCamera={() => openApp('camera')}
+            onSignIn={onSignIn}
           />
         );
       case 'notes':
@@ -317,6 +349,7 @@ export function PhoneSimulator({
             onUpdateDisplayName={onUpdateDisplayName}
             onRerunSetup={onRerunSetup}
             onOpenApp={openApp}
+            onCapturePhoto={onCapturePhoto}
             onSignIn={onSignIn}
             onSignOut={onSignOut}
           />

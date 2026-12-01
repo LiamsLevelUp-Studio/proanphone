@@ -7,6 +7,7 @@ import {
   Grid3x3,
   Heart,
   Image as ImageIcon,
+  QrCode,
   RefreshCw,
   SwitchCamera,
   Timer,
@@ -23,6 +24,8 @@ import {
   type GalleryPhoto,
   type PhoneSettingsState,
 } from '../../../types/phone';
+import { compressImageFileToDataUrl } from '../../../utils/imageImport';
+import { RealPhoneTransferModal } from '../RealPhoneTransferModal';
 
 interface CameraAppProps {
   settings: PhoneSettingsState;
@@ -134,34 +137,6 @@ function encodeBoundedJpeg(sourceCanvas: HTMLCanvasElement, maxChars = 380000): 
     }
   }
   return dataUrl;
-}
-
-async function compressFileToDataUrl(file: File): Promise<string> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Invalid image file'));
-      el.src = objectUrl;
-    });
-
-    const maxEdge = 760;
-    const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
-    const width = Math.max(1, Math.round(img.width * scale));
-    const height = Math.max(1, Math.round(img.height * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas unavailable');
-    ctx.drawImage(img, 0, 0, width, height);
-
-    return encodeBoundedJpeg(canvas);
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
 }
 
 export function CameraApp({
@@ -677,28 +652,32 @@ export function CameraApp({
 interface GalleryAppProps {
   settings: PhoneSettingsState;
   photos: GalleryPhoto[];
+  isSignedIn?: boolean;
   onCapturePhoto?: (photo: Omit<GalleryPhoto, 'id' | 'ownerId' | 'createdAt'>) => void;
   onToggleFavorite: (id: string, favorite: boolean) => void;
   onDeletePhoto: (id: string) => void;
   onSetWallpaper?: (imageUrl: string, target: 'home' | 'lock' | 'both') => void;
   onOpenCamera?: () => void;
+  onSignIn?: () => void;
 }
 
 export function GalleryApp({
   settings,
   photos,
+  isSignedIn = false,
   onCapturePhoto,
   onToggleFavorite,
   onDeletePhoto,
   onSetWallpaper,
   onOpenCamera,
+  onSignIn,
 }: GalleryAppProps) {
   const [selected, setSelected] = useState<GalleryPhoto | null>(null);
   const [tab, setTab] = useState<'all' | 'camera' | 'favorites'>('all');
   const [wallpaperTargetOpen, setWallpaperTargetOpen] = useState(false);
   const [wallpaperSavedMsg, setWallpaperSavedMsg] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [phoneModalOpen, setPhoneModalOpen] = useState(false);
 
   const isDark = settings.darkMode;
   const accent = ACCENT_PALETTES[settings.accentColor] ?? ACCENT_PALETTES.cobalt;
@@ -718,7 +697,7 @@ export function GalleryApp({
     if (!file || !onCapturePhoto) return;
     setUploadError(null);
     try {
-      const imageData = await compressFileToDataUrl(file);
+      const imageData = await compressImageFileToDataUrl(file);
       const cleanName = file.name.replace(/\.[^.]+$/, '').slice(0, 48) || 'Imported Photo';
       onCapturePhoto({
         title: cleanName,
@@ -864,7 +843,7 @@ export function GalleryApp({
 
   return (
     <div
-      className={`h-full flex flex-col ${
+      className={`relative h-full flex flex-col ${
         isDark ? 'bg-[#0F131A] text-slate-100' : 'bg-white text-slate-900'
       }`}
     >
@@ -880,21 +859,24 @@ export function GalleryApp({
           <div className="flex items-center gap-1.5">
             {onCapturePhoto && (
               <>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImportFile}
-                  className="hidden"
-                />
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => setPhoneModalOpen(true)}
                   className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
                 >
+                  <QrCode className="w-3 h-3" />
+                  <span>From Phone</span>
+                </button>
+                <label className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImportFile}
+                    className="sr-only"
+                  />
                   <Upload className="w-3 h-3" />
                   <span>Import</span>
-                </button>
+                </label>
               </>
             )}
             {onOpenCamera && (
@@ -987,6 +969,30 @@ export function GalleryApp({
           </div>
         )}
       </div>
+
+      <RealPhoneTransferModal
+        open={phoneModalOpen}
+        isDark={isDark}
+        isSignedIn={isSignedIn}
+        accentBg={accent.primaryBg}
+        target="both"
+        photos={photos}
+        onClose={() => setPhoneModalOpen(false)}
+        onImportPhoto={(dataUrl, fileName, target) => {
+          onCapturePhoto?.({
+            title: fileName,
+            lens: '1x',
+            filter: 'natural',
+            scene: 'upload',
+            favorite: false,
+            capturedLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            imageData: dataUrl,
+          });
+          onSetWallpaper?.(dataUrl, target);
+        }}
+        onReceiveRemoteWallpaper={onSetWallpaper}
+        onSignIn={onSignIn}
+      />
     </div>
   );
 }
