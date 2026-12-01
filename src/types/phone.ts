@@ -9,6 +9,7 @@ export type AppId =
   | 'dialer'
   | 'messages'
   | 'contacts'
+  | 'browser'
   | 'camera'
   | 'gallery'
   | 'notes'

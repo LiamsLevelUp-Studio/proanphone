@@ -12,6 +12,7 @@ import {
   Volume2,
   Wifi,
 } from 'lucide-react';
+import type { RealNetworkStatus } from '../../hooks/useRealNetworkStatus';
 import { ACCENT_PALETTES, type AppId, type PhoneSettingsState } from '../../types/phone';
 
 interface QuickSettingsShadeProps {
@@ -20,6 +21,7 @@ interface QuickSettingsShadeProps {
   timeLabel: string;
   dateLabel: string;
   simPhoneNumber: string | null;
+  network?: RealNetworkStatus;
   onClose: () => void;
   onUpdateSettings: (partial: Partial<PhoneSettingsState>) => void;
   onOpenApp: (app: AppId) => void;
@@ -31,6 +33,7 @@ export function QuickSettingsShade({
   timeLabel,
   dateLabel,
   simPhoneNumber,
+  network,
   onClose,
   onUpdateSettings,
   onOpenApp,
@@ -42,8 +45,15 @@ export function QuickSettingsShade({
     {
       key: 'wifi',
       label: 'Wi-Fi',
-      sub: settings.wifiEnabled && !settings.airplaneMode ? 'AuraHome_6E' : 'Off',
-      active: settings.wifiEnabled && !settings.airplaneMode,
+      sub:
+        settings.wifiEnabled && !settings.airplaneMode
+          ? network && !network.deviceOnline
+            ? 'No Internet'
+            : network?.latencyMs
+              ? `AuraHome · ${network.latencyMs}ms`
+              : 'AuraHome_6E'
+          : 'Off',
+      active: settings.wifiEnabled && !settings.airplaneMode && (!network || network.deviceOnline),
       icon: Wifi,
       onClick: () =>
         onUpdateSettings({
@@ -57,9 +67,15 @@ export function QuickSettingsShade({
       sub: !simPhoneNumber
         ? 'No SIM'
         : settings.cellularEnabled && !settings.airplaneMode
-          ? 'Aura 5G'
+          ? network && !network.deviceOnline
+            ? 'No Internet'
+            : 'Aura 5G'
           : 'Off',
-      active: Boolean(simPhoneNumber) && settings.cellularEnabled && !settings.airplaneMode,
+      active:
+        Boolean(simPhoneNumber) &&
+        settings.cellularEnabled &&
+        !settings.airplaneMode &&
+        (!network || network.deviceOnline),
       icon: Signal,
       onClick: () =>
         onUpdateSettings({

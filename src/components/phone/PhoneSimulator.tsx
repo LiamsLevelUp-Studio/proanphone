@@ -13,11 +13,13 @@ import {
   type SmsThread,
   type UserProfile,
 } from '../../types/phone';
+import { useRealNetworkStatus } from '../../hooks/useRealNetworkStatus';
 import { StatusBar } from './StatusBar';
 import { QuickSettingsShade } from './QuickSettingsShade';
 import { LockScreen } from './LockScreen';
 import { HomeScreen } from './HomeScreen';
 import { SetupWizard } from './SetupWizard';
+import { BrowserApp } from './apps/BrowserApp';
 import { DialerApp } from './apps/DialerApp';
 import { MessagesApp } from './apps/MessagesApp';
 import { ContactsApp } from './apps/ContactsApp';
@@ -153,6 +155,9 @@ export function PhoneSimulator({
   const finish = DEVICE_FINISHES[settings.deviceFinish] ?? DEVICE_FINISHES.obsidian;
   const isKore = settings.osStyle === 'kore';
   const hasSim = Boolean(profile?.phoneNumber);
+  const phoneRadioOnline =
+    !settings.airplaneMode && (settings.wifiEnabled || (settings.cellularEnabled && hasSim));
+  const network = useRealNetworkStatus(phoneRadioOnline);
   const showSetupWizard = (!profile && !guestMode) || Boolean(profile && !profile.setupComplete);
 
   const triggerVolumeStep = (delta: number) => {
@@ -209,6 +214,16 @@ export function PhoneSimulator({
               setMsgTarget(recipient);
               openApp('messages');
             }}
+          />
+        );
+      case 'browser':
+        return (
+          <BrowserApp
+            settings={settings}
+            hasSim={hasSim}
+            profileUid={profile?.uid || null}
+            network={network}
+            onUpdateSettings={onUpdateSettings}
           />
         );
       case 'camera':
@@ -268,6 +283,7 @@ export function PhoneSimulator({
           <SettingsApp
             settings={settings}
             profile={profile}
+            network={network}
             onUpdateSettings={onUpdateSettings}
             onUpdateDisplayName={onUpdateDisplayName}
             onRerunSetup={onRerunSetup}
@@ -346,6 +362,7 @@ export function PhoneSimulator({
               timeLabel={timeLabel}
               isLocked={locked}
               hasSim={hasSim}
+              deviceOnline={network.deviceOnline}
               lightForeground={
                 locked ||
                 (!showSetupWizard && (activeApp === 'home' || activeApp === 'camera')) ||
@@ -402,6 +419,7 @@ export function PhoneSimulator({
                 timeLabel={timeLabel}
                 dateLabel={dateLabel}
                 simPhoneNumber={profile?.phoneNumber || null}
+                network={network}
                 onClose={() => setShadeOpen(false)}
                 onUpdateSettings={onUpdateSettings}
                 onOpenApp={openApp}

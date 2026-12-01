@@ -15,6 +15,7 @@ interface StatusBarProps {
   timeLabel: string;
   isLocked: boolean;
   hasSim: boolean;
+  deviceOnline?: boolean;
   onPullDown: () => void;
   lightForeground?: boolean;
 }
@@ -24,6 +25,7 @@ export function StatusBar({
   timeLabel,
   isLocked,
   hasSim,
+  deviceOnline = true,
   onPullDown,
   lightForeground = false,
 }: StatusBarProps) {
@@ -59,7 +61,7 @@ export function StatusBar({
         ) : (
           <>
             {settings.bluetoothEnabled && <Bluetooth className="w-3 h-3 opacity-90" />}
-            {settings.wifiEnabled ? (
+            {settings.wifiEnabled && deviceOnline ? (
               <Wifi className="w-3.5 h-3.5" />
             ) : (
               <WifiOff className="w-3 h-3 opacity-60" />

@@ -5,6 +5,7 @@ import {
   Camera,
   Clock,
   CloudSun,
+  Globe,
   Grid,
   Image as ImageIcon,
   MessageSquare,
@@ -43,6 +44,7 @@ interface AppItem {
 const ALL_APPS: AppItem[] = [
   { id: 'dialer', name: 'Phone', icon: Phone, lumaBg: 'bg-emerald-600 text-white', koreBg: 'bg-emerald-500 text-white' },
   { id: 'messages', name: 'Messages', icon: MessageSquare, lumaBg: 'bg-blue-600 text-white', koreBg: 'bg-sky-500 text-white' },
+  { id: 'browser', name: 'Browser', icon: Globe, lumaBg: 'bg-cyan-600 text-white', koreBg: 'bg-indigo-500 text-white' },
   { id: 'contacts', name: 'Contacts', icon: Users, lumaBg: 'bg-indigo-600 text-white', koreBg: 'bg-orange-500 text-white' },
   { id: 'camera', name: 'Camera', icon: Camera, lumaBg: 'bg-slate-800 text-white', koreBg: 'bg-rose-500 text-white' },
   { id: 'gallery', name: 'Gallery', icon: ImageIcon, lumaBg: 'bg-amber-600 text-white', koreBg: 'bg-pink-600 text-white' },
@@ -55,7 +57,7 @@ const ALL_APPS: AppItem[] = [
   { id: 'settings', name: 'Settings', icon: Settings, lumaBg: 'bg-slate-700 text-white', koreBg: 'bg-slate-600 text-white' },
 ];
 
-const DOCK_IDS: AppId[] = ['dialer', 'messages', 'camera', 'gallery'];
+const DOCK_IDS: AppId[] = ['dialer', 'messages', 'browser', 'camera'];
 
 export function HomeScreen({
   settings,
@@ -231,7 +233,7 @@ export function HomeScreen({
           >
             <X className="w-3.5 h-3.5" />
           </button>
-          {(['calculator', 'notes', 'clock', 'settings'] as AppId[]).map((appId) => {
+          {(['browser', 'calculator', 'notes', 'settings'] as AppId[]).map((appId) => {
             const app = ALL_APPS.find((a) => a.id === appId)!;
             const Icon = app.icon;
             return (

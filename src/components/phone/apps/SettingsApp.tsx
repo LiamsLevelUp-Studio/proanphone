@@ -8,11 +8,16 @@ import {
   LogOut,
   Moon,
   Palette,
+  Plane,
+  RefreshCw,
   RotateCcw,
+  Signal,
   Smartphone,
   Sun,
   Volume2,
+  Wifi,
 } from 'lucide-react';
+import type { RealNetworkStatus } from '../../../hooks/useRealNetworkStatus';
 import {
   ACCENT_PALETTES,
   DEVICE_FINISHES,
@@ -28,6 +33,7 @@ import {
 interface SettingsAppProps {
   settings: PhoneSettingsState;
   profile: UserProfile | null;
+  network?: RealNetworkStatus;
   onUpdateSettings: (partial: Partial<PhoneSettingsState>) => void;
   onUpdateDisplayName: (name: string) => void;
   onRerunSetup: () => void;
@@ -38,6 +44,7 @@ interface SettingsAppProps {
 export function SettingsApp({
   settings,
   profile,
+  network,
   onUpdateSettings,
   onUpdateDisplayName,
   onRerunSetup,
@@ -155,6 +162,126 @@ export function SettingsApp({
               </button>
             </div>
           )}
+        </section>
+
+        {/* Wi-Fi & Real Internet */}
+        <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <Wifi className={`w-4 h-4 ${accent.textClass}`} />
+              <span>Wi-Fi & Internet</span>
+            </div>
+            {network && (
+              <button
+                type="button"
+                onClick={network.recheck}
+                aria-label="Test internet connection"
+                className="inline-flex items-center gap-1 text-[10px] text-blue-600 dark:text-blue-400 font-medium cursor-pointer"
+              >
+                <RefreshCw className={`w-3 h-3 ${network.checking ? 'animate-spin' : ''}`} />
+                <span>
+                  {!network.deviceOnline
+                    ? 'Host Offline'
+                    : network.latencyMs
+                      ? `${network.latencyMs} ms`
+                      : 'Online'}
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2 flex items-center justify-between text-[11px]">
+            <span className="text-slate-500 dark:text-slate-400">Real Link</span>
+            <span className="font-mono font-semibold tabular-nums">
+              {settings.airplaneMode
+                ? 'Airplane Mode'
+                : !network?.deviceOnline
+                  ? 'Disconnected'
+                  : [
+                      network?.effectiveType?.toUpperCase(),
+                      network?.downlinkMbps ? `${network.downlinkMbps} Mbps` : null,
+                      settings.wifiEnabled ? 'Wi-Fi' : settings.cellularEnabled && profile ? '5G' : 'Off',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-2 text-xs font-medium">
+              <Wifi className="w-3.5 h-3.5" />
+              Wi-Fi (AuraHome_6E)
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({ wifiEnabled: !settings.wifiEnabled, airplaneMode: false })
+              }
+              aria-label="Toggle Wi-Fi"
+              className={`w-10 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
+                settings.wifiEnabled && !settings.airplaneMode
+                  ? accent.primaryBg
+                  : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                  settings.wifiEnabled && !settings.airplaneMode ? 'translate-x-4' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-2 text-xs font-medium">
+              <Signal className="w-3.5 h-3.5" />
+              5G Mobile Data
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({ cellularEnabled: !settings.cellularEnabled, airplaneMode: false })
+              }
+              aria-label="Toggle 5G Mobile Data"
+              className={`w-10 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
+                settings.cellularEnabled && !settings.airplaneMode
+                  ? accent.primaryBg
+                  : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                  settings.cellularEnabled && !settings.airplaneMode ? 'translate-x-4' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-2 text-xs font-medium">
+              <Plane className="w-3.5 h-3.5" />
+              Airplane Mode
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({
+                  airplaneMode: !settings.airplaneMode,
+                  ...(settings.airplaneMode ? {} : { wifiEnabled: false, cellularEnabled: false }),
+                })
+              }
+              aria-label="Toggle Airplane Mode"
+              className={`w-10 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
+                settings.airplaneMode ? accent.primaryBg : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                  settings.airplaneMode ? 'translate-x-4' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
         </section>
 
         {/* OS Interface Style */}
